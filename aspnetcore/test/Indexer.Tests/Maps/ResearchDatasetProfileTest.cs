@@ -41,6 +41,41 @@ public class ResearchDatasetProfileTest
     }
 
     [Fact]
+    public void ProjectTo_CatalogWithMissingNames_ShouldReturnNullForMissingLanguages()
+    {
+        var entity = GetEntity();
+        entity.DimResearchDataCatalog!.DimDescriptiveItems = new List<DimDescriptiveItem>
+        {
+            new() { DescriptiveItemType = "name", DescriptiveItemLanguage = "fi", DescriptiveItem = "Finnish name" },
+            new() { DescriptiveItemType = "description", DescriptiveItemLanguage = "sv", DescriptiveItem = "Not a name" },
+            new() { DescriptiveItemType = "name", DescriptiveItemLanguage = "de", DescriptiveItem = "Other language" }
+        };
+
+        var result = Act_Map(entity);
+
+        result.ResearchDataCatalog.Should().NotBeNull();
+        result.ResearchDataCatalog!.NameFi.Should().Be("Finnish name");
+        result.ResearchDataCatalog.NameSv.Should().BeNull();
+        result.ResearchDataCatalog.NameEn.Should().BeNull();
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ProjectTo_CatalogWithoutUrn_ShouldReturnNullSourceId(bool hasOtherPid)
+    {
+        var entity = GetEntity();
+        entity.DimResearchDataCatalog!.DimPids = hasOtherPid
+            ? new List<DimPid> { new() { PidType = "doi", PidContent = "other pid" } }
+            : new List<DimPid>();
+
+        var result = Act_Map(entity);
+
+        result.ResearchDataCatalog.Should().NotBeNull();
+        result.ResearchDataCatalog!.SourceId.Should().BeNull();
+    }
+
+    [Fact]
     public void ProjectTo_DimResearchDatasetWithoutVersions_ShouldBeMappedToResearchDataset()
     {
         // Arrange
@@ -394,10 +429,21 @@ public class ResearchDatasetProfileTest
             DimResearchDataCatalog = new DimResearchDataCatalog
             {
                 Id = 7,
-                NameFi = "researchDataCatalogNameFi",
-                NameSv = "researchDataCatalogNameSv",
-                NameEn = "researchDataCatalogNameEn",
-                SourceId = "researchDataCatalogSourceId",
+                NameFi = "oldNameFi",
+                NameSv = "oldNameSv",
+                NameEn = "oldNameEn",
+                DimDescriptiveItems = new List<DimDescriptiveItem>
+                {
+                    new() { DescriptiveItemType = "description", DescriptiveItemLanguage = "fi", DescriptiveItem = "Not a name" },
+                    new() { DescriptiveItemType = "name", DescriptiveItemLanguage = "fi", DescriptiveItem = "researchDataCatalogNameFi" },
+                    new() { DescriptiveItemType = "name", DescriptiveItemLanguage = "sv", DescriptiveItem = "researchDataCatalogNameSv" },
+                    new() { DescriptiveItemType = "name", DescriptiveItemLanguage = "en", DescriptiveItem = "researchDataCatalogNameEn" }
+                },
+                SourceId = "oldCatalogSourceId",
+                DimPids = new List<DimPid>
+                {
+                    new() { PidType = "urn", PidContent = "researchDataCatalogSourceId", SourceId = "pidSourceId" }
+                },
                 SourceDescription = "researchDataCatalogSourceDescription"
             }
         };

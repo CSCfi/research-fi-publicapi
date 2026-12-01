@@ -149,10 +149,22 @@ public class ResearchDatasetProfile : Profile
 
         CreateProjection<DimResearchDataCatalog, ResearchDataCatalog>()
             .ForMember(dst => dst.Id, opt => opt.MapFrom(src => src.Id))
-            .ForMember(dst => dst.NameFi, opt => opt.MapFrom(src => src.NameFi))
-            .ForMember(dst => dst.NameSv, opt => opt.MapFrom(src => src.NameSv))
-            .ForMember(dst => dst.NameEn, opt => opt.MapFrom(src => src.NameEn))
-            .ForMember(dst => dst.SourceId, opt => opt.MapFrom(src => src.SourceId))
+            .ForMember(dst => dst.NameFi, opt => opt.MapFrom(src => src.DimDescriptiveItems
+                .Where(di => di.DescriptiveItemType == DescriptiveItemType_Name && di.DescriptiveItemLanguage == "fi")
+                .Select(di => di.DescriptiveItem)
+                .FirstOrDefault()))
+            .ForMember(dst => dst.NameSv, opt => opt.MapFrom(src => src.DimDescriptiveItems
+                .Where(di => di.DescriptiveItemType == DescriptiveItemType_Name && di.DescriptiveItemLanguage == "sv")
+                .Select(di => di.DescriptiveItem)
+                .FirstOrDefault()))
+            .ForMember(dst => dst.NameEn, opt => opt.MapFrom(src => src.DimDescriptiveItems
+                .Where(di => di.DescriptiveItemType == DescriptiveItemType_Name && di.DescriptiveItemLanguage == "en")
+                .Select(di => di.DescriptiveItem)
+                .FirstOrDefault()))
+            .ForMember(dst => dst.SourceId, opt => opt.MapFrom(src => src.DimPids
+                .Where(pid => pid.PidType == "urn")
+                .Select(pid => pid.PidContent)
+                .FirstOrDefault()))
             .ForMember(dst => dst.SourceDescription, opt => opt.MapFrom(src => src.SourceDescription));
 
         CreateProjection<DimPid, PersistentIdentifier>()
