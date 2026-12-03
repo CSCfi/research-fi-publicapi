@@ -179,12 +179,12 @@ public class Publication
     /// <summary>
     /// Avoin saatavuus
     /// </summary>
-    public ReferenceData OpenAccess { get; set; }
+    public ReferenceData? OpenAccess { get; set; }
     
     /// <summary>
     /// Julkaisukanavan avoin saatavuus  
     /// </summary>
-    public ReferenceData PublisherOpenAccess { get; set; }
+    public ReferenceData? PublisherOpenAccess { get; set; }
 
     /// <summary>
     /// Tieteenalat

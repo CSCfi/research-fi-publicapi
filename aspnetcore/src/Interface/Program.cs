@@ -17,7 +17,7 @@ builder.Services.Configure<ForwardedHeadersOptions>(options =>
 {
     options.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto;
     // The following two lines are added to trust the headers from the OpenShift router.
-    options.KnownNetworks.Clear();
+    options.KnownIPNetworks.Clear();
     options.KnownProxies.Clear();
 }); 
 
@@ -88,8 +88,8 @@ builder.Services.Scan(scan =>
 builder.Services.AddHttpClient<IProfileBackendClient, ProfileBackendClient>((sp, client) =>
 {
     var settings = sp.GetRequiredService<ProfileBackendSettings>();
-    client.BaseAddress = new Uri(settings.BaseUrl);
-    client.DefaultRequestHeaders.Add("publicapitoken", settings.PublicApiToken);
+    client.BaseAddress = new Uri(settings.BaseUrl ?? throw new InvalidOperationException("ProfileBackend:BaseUrl is required."));
+    client.DefaultRequestHeaders.Add("publicapitoken", settings.PublicApiToken ?? throw new InvalidOperationException("ProfileBackend:PublicApiToken is required."));
 });
 
 // Configure authentication and authorization.

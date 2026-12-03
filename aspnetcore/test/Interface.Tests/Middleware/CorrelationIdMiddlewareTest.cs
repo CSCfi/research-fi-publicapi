@@ -2,7 +2,10 @@
 using System.Threading.Tasks;
 using CSC.PublicApi.Interface.Middleware;
 using FluentAssertions;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.Logging;
 using Moq;
 using Xunit;
@@ -47,7 +50,7 @@ public class CorrelationIdMiddlewareTest
     {
         // Arrange
         var httpContext = new DefaultHttpContext();
-        httpContext.Request.Headers.Add(CorrelationIdHeader, "123");
+        httpContext.Request.Headers[CorrelationIdHeader] = "123";
 
         // Act
         await _middleware.InvokeAsync(httpContext);
@@ -57,5 +60,39 @@ public class CorrelationIdMiddlewareTest
 
         correlationId.Should().NotBeNull();
         correlationId.Value.Should().Be("123");
+    }
+
+    [Fact]
+    public async Task ShouldReplaceExistingResponseHeader()
+    {
+        using var server = new TestServer(new WebHostBuilder()
+            .Configure(app =>
+            {
+                app.UseMiddleware<CorrelationIdMiddleware>();
+                app.Run(context =>
+                {
+                    context.Response.Headers[CorrelationIdHeader] = "old";
+                    return Task.CompletedTask;
+                });
+            }));
+        using var client = server.CreateClient();
+        client.DefaultRequestHeaders.Add(CorrelationIdHeader, "123");
+
+        using var response = await client.GetAsync("/");
+
+        response.EnsureSuccessStatusCode();
+        response.Headers.GetValues(CorrelationIdHeader).Should().Equal("123");
+    }
+
+    [Fact]
+    public async Task ShouldGenerateCorrelationId_WhenRequestHeaderIsEmpty()
+    {
+        var httpContext = new DefaultHttpContext();
+        httpContext.Request.Headers[CorrelationIdHeader] = "";
+
+        await _middleware.InvokeAsync(httpContext);
+
+        var correlationId = httpContext.Items[CorrelationIdHeader] as string;
+        System.Guid.TryParse(correlationId, out _).Should().BeTrue();
     }
 }

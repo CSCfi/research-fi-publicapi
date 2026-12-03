@@ -33,7 +33,7 @@ public class InfrastructureServiceQueryGenerator : QueryGeneratorBase<Infrastruc
         if (!string.IsNullOrWhiteSpace(parameters.KeyIdentifierUrn))
         {
             subQueries.Add(t =>
-                t.MatchPhrase(query => query.Field(f => f.ServiceIdentifier.KeyIdentifierURN)
+                t.MatchPhrase(query => query.Field(f => f.ServiceIdentifier!.KeyIdentifierURN)
                     .Query(parameters.KeyIdentifierUrn)));
         }
 
@@ -42,10 +42,10 @@ public class InfrastructureServiceQueryGenerator : QueryGeneratorBase<Infrastruc
         {
             subQueries.Add(t =>
                 t.Nested(n => n
-                    .Path(p => p.ServiceIdentifier.OtherPid)
+                    .Path(p => p.ServiceIdentifier!.OtherPid)
                     .Query(q => q
                         .MatchPhrase(m => m
-                            .Field(f => f.ServiceIdentifier.OtherPid.First().PidContent)
+                            .Field(f => f.ServiceIdentifier!.OtherPid!.First().PidContent)
                             .Query(parameters.OtherPersistentIdentifier)))));
         }
 
@@ -65,7 +65,7 @@ public class InfrastructureServiceQueryGenerator : QueryGeneratorBase<Infrastruc
                     .Path(p => p.ServiceName)
                     .Query(q => q
                         .MatchPhrase(m => m
-                            .Field(f => f.ServiceName.First().TextContent)
+                            .Field(f => f.ServiceName!.First().TextContent)
                             .Query(parameters.ServiceName)))));
         }
 
@@ -77,7 +77,7 @@ public class InfrastructureServiceQueryGenerator : QueryGeneratorBase<Infrastruc
                     .Path(p => p.ServiceDescription)
                     .Query(q => q
                         .MatchPhrase(m => m
-                            .Field(f => f.ServiceDescription.First().TextContent)
+                            .Field(f => f.ServiceDescription!.First().TextContent)
                             .Query(parameters.ServiceDescription)))));
         }
 
@@ -89,7 +89,7 @@ public class InfrastructureServiceQueryGenerator : QueryGeneratorBase<Infrastruc
                     .Path(p => p.IsPartOfInfrastructure)
                     .Query(q => q
                         .MatchPhrase(m => m
-                            .Field(f => f.IsPartOfInfrastructure.InfraIdentifier.KeyIdentifierURN)
+                            .Field(f => f.IsPartOfInfrastructure!.InfraIdentifier!.KeyIdentifierURN)
                             .Query(parameters.IsPartOfInfrastructureURN)))));
         }
 
@@ -171,7 +171,7 @@ public class InfrastructureServiceQueryGenerator : QueryGeneratorBase<Infrastruc
 
     protected override Func<QueryContainerDescriptor<CSC.PublicApi.Service.Models.Infrastructure.Service>, QueryContainer> GenerateQueryForSingle(string id)
     {
-        return queryContainerDescriptor => queryContainerDescriptor.Term(query => query.Field(f => f.ServiceIdentifier.KeyIdentifierURN).Value(id));
+        return queryContainerDescriptor => queryContainerDescriptor.Term(query => query.Field(f => f.ServiceIdentifier!.KeyIdentifierURN).Value(id));
     }
 
     protected override Func<SortDescriptor<CSC.PublicApi.Service.Models.Infrastructure.Service>, IPromise<IList<ISort>>> GenerateSortForSearch(InfrastructureServiceSearchParameters parameters)

@@ -18,27 +18,27 @@ public static class ResponseHelper
     /// <param name="results">The results of the search query.</param>
     public static void AddPaginationResponseHeaders(HttpContext httpContext, SearchResult results)
     {
-        httpContext.Response.Headers.Add("x-current-page", results.PageNumber.ToString());
-        httpContext.Response.Headers.Add("x-page-count", results.TotalPages.ToString());
-        httpContext.Response.Headers.Add("x-page-size", results.PageSize.ToString());
-        httpContext.Response.Headers.Add("x-total", results.TotalResults.ToString());
-        httpContext.Response.Headers.Add("link", GetLinks(httpContext.Request, results.PageNumber, results.TotalPages));
+        httpContext.Response.Headers["x-current-page"] = results.PageNumber.ToString();
+        httpContext.Response.Headers["x-page-count"] = results.TotalPages.ToString();
+        httpContext.Response.Headers["x-page-size"] = results.PageSize.ToString();
+        httpContext.Response.Headers["x-total"] = results.TotalResults.ToString();
+        httpContext.Response.Headers.Append("link", GetLinks(httpContext.Request, results.PageNumber, results.TotalPages));
     }
 
     public static void AddPaginationResponseHeadersSearchAfter(HttpContext httpContext, SearchAfterResult searchAfterResult)
     {
-        httpContext.Response.Headers.Add("x-page-size", searchAfterResult.PageSize.ToString());
+        httpContext.Response.Headers["x-page-size"] = searchAfterResult.PageSize.ToString();
         if (searchAfterResult.SearchAfter != null)
         {
-            httpContext.Response.Headers.Add("x-total", searchAfterResult.TotalResults.ToString());
-            httpContext.Response.Headers.Add("x-next-page-token", searchAfterResult.SearchAfter.ToString());
-            httpContext.Response.Headers.Add("link", GetLinksSearchAfter(httpContext.Request, searchAfterResult.SearchAfter));
+            httpContext.Response.Headers["x-total"] = searchAfterResult.TotalResults.ToString();
+            httpContext.Response.Headers["x-next-page-token"] = searchAfterResult.SearchAfter.ToString();
+            httpContext.Response.Headers.Append("link", GetLinksSearchAfter(httpContext.Request, searchAfterResult.SearchAfter));
         }
     }
     public static void AddVirtaPaginationResponseHeaders(HttpContext httpContext, int pageNumber, int pageSize)
     {
-        httpContext.Response.Headers.Add("x-current-page", pageNumber.ToString());
-        httpContext.Response.Headers.Add("x-page-size", pageSize.ToString());
+        httpContext.Response.Headers["x-current-page"] = pageNumber.ToString();
+        httpContext.Response.Headers["x-page-size"] = pageSize.ToString();
     }
 
     private static string GetLinks(HttpRequest httpRequest, int pageNumber, int totalPages)

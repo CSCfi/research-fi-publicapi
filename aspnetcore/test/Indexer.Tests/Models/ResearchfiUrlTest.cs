@@ -103,4 +103,13 @@ public class ResearchfiUrlTest
         researchfiUrl.Sv.Should().Be("https://forskning.fi/sv/results/infrastructure/ttv-11223344556677?service=ttv-77665544332211");
         researchfiUrl.En.Should().Be("https://research.fi/en/results/infrastructure/ttv-11223344556677?service=ttv-77665544332211");
     }
+
+    [Fact]
+    public void ResearchfiUrl_Creation_WithMissingInfrastructureServiceId_ShouldThrow()
+    {
+        System.Action create = () => new ResearchfiUrl("infrastructure-service", "infrastructure-id");
+
+        create.Should().Throw<System.ArgumentNullException>()
+            .WithParameterName("infrastructureServiceId");
+    }
 }

@@ -21,18 +21,18 @@ public class CorrelationIdMiddleware
 
     public async Task InvokeAsync(HttpContext context)
     {
-        var correlationIdExistsInHeaders = context.Request.Headers.TryGetValue(CorrelationIdHeaderName, out var correlationIdInHeader);
+        var correlationIdInHeader = context.Request.Headers[CorrelationIdHeaderName].ToString();
 
-        // If CorrelationId exists already in the request headers, use it,
+        // If a non-empty CorrelationId exists in the request headers, use it,
         // otherwise generate new one.
-        string correlationId = correlationIdExistsInHeaders
+        string correlationId = !string.IsNullOrEmpty(correlationIdInHeader)
             ? correlationIdInHeader
             : Guid.NewGuid().ToString();
 
         // Add the CorrelationId to the response headers.
         context.Response.OnStarting(() =>
         {
-            context.Response.Headers.Add(CorrelationIdHeaderName, correlationId);
+            context.Response.Headers[CorrelationIdHeaderName] = correlationId;
             return Task.CompletedTask;
         });
 

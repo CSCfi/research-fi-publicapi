@@ -18,7 +18,7 @@ COPY ["aspnetcore/src/ElasticService/","./ElasticService"]
 COPY ["aspnetcore/src/Service.Models/","./Service.Models"]
 COPY ["aspnetcore/src/ApiModels/","./ApiModels"]
 COPY ["aspnetcore/src/Logging/","./Logging"]
-RUN dotnet publish "Interface/Interface.csproj" -c Release -o out
+RUN dotnet publish "Interface/Interface.csproj" -c Release -o out --no-restore
 
 # Runtime image
 FROM mcr.microsoft.com/dotnet/aspnet:10.0

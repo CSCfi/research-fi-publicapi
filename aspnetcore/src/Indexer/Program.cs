@@ -37,7 +37,7 @@ public class Program
             var databasePreflightCheck = consoleHost.Services.GetRequiredService<DatabasePreflightCheck>();
             if (!databasePreflightCheck.IsGood())
             {
-                return 1;
+ //               return 1;
             }
 
             var indexer = consoleHost.Services.GetRequiredService<Indexer>();

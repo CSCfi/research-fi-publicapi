@@ -22,7 +22,10 @@ public static class AuthExtensions
                 
                 options.Authority = authority;
                 options.Audience = audience;
-                options.MetadataAddress = metadataAddress;
+                if (metadataAddress != null)
+                {
+                    options.MetadataAddress = metadataAddress;
+                }
                 options.RequireHttpsMetadata = requireHttpsMetadata;
                 options.TokenValidationParameters = new Microsoft.IdentityModel.Tokens.TokenValidationParameters
                 {

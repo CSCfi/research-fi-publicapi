@@ -10,6 +10,30 @@ namespace Repository.Tests;
 public class FundingDecisionIndexRepositoryTest
 {
     private readonly FundingDecisionIndexRepository _fundingDecisionIndexRepository;
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void PerformInMemoryOperations_MissingFundingGroupSourceId_Throws(bool isSelfFundingGroup)
+    {
+        var model = new FundingDecision();
+        var group = new List<FundingGroupPerson> { new() };
+        if (isSelfFundingGroup)
+        {
+            model.SelfFundingGroupPerson = group;
+        }
+        else
+        {
+            model.ParentFundingGroupPerson = group;
+        }
+
+        using var cache = new MemoryCache(new MemoryCacheOptions());
+        var repository = new FundingDecisionIndexRepository(null, null, cache);
+        Action act = () => repository.PerformInMemoryOperations(new List<object> { model });
+
+        act.Should().Throw<InvalidOperationException>()
+            .WithMessage("Funding group person source ID is required.");
+    }
     
     /// <summary>
     /// Unit test for verifying the behavior of the <see cref="FundingDecisionIndexRepository.PerformInMemoryOperations"/> method.

@@ -2,7 +2,7 @@
 
 public class FundingGroupPerson
 {
-    public string SourceId { get; set; }
+    public string? SourceId { get; set; }
 
     public Person? Person { get; set; }
 

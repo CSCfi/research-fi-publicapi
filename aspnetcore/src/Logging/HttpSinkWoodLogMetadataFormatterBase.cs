@@ -50,7 +50,7 @@ public class WoodLogMetadataFormatterBase : ITextFormatter
     /// <summary>
     /// Gets or sets a value indicating which application is being logged (Indexer or Interface).
     /// </summary>
-    protected string ApplicationType { get; set; }
+    protected string? ApplicationType { get; set; }
 
 
     /// <summary>
@@ -129,7 +129,7 @@ public class WoodLogMetadataFormatterBase : ITextFormatter
     private static void WriteProperties(
         IReadOnlyDictionary<string, LogEventPropertyValue> properties,
         TextWriter output,
-        string ApplicationType)
+        string? ApplicationType)
     {
         output.Write(",\"Properties\":{");
 

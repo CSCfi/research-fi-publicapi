@@ -39,7 +39,7 @@ public class FunderController : ControllerBase
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     public async IAsyncEnumerable<GrantedFundingToPublication> GetGrantedFundingPublications(string grantedFundingId, string organizationId)
     {
-        string clientId = HttpContext.User?.Claims.FirstOrDefault(claim => claim.Type == "clientId")?.Value;
+        string? clientId = HttpContext.User?.Claims.FirstOrDefault(claim => claim.Type == "clientId")?.Value;
         var entities = _importDbContext.ImpLinkGrantedFundingToPublications
             .AsNoTracking()
             .Where(e =>
@@ -88,7 +88,7 @@ public class FunderController : ControllerBase
         {
             return BadRequest("Either PublicationId or Doi is required");
         }
-        string clientId = HttpContext.User?.Claims.FirstOrDefault(claim => claim.Type == "clientId")?.Value;
+        string? clientId = HttpContext.User?.Claims.FirstOrDefault(claim => claim.Type == "clientId")?.Value;
         if (
             await _importDbContext.ImpLinkGrantedFundingToPublications
                 .AnyAsync(e =>
@@ -105,7 +105,7 @@ public class FunderController : ControllerBase
         _importDbContext.ImpLinkGrantedFundingToPublications.Add(
             new ImpLinkGrantedFundingToPublication
             {
-                ClientId = clientId,
+                ClientId = clientId ?? throw new InvalidOperationException("The clientId claim is required."),
                 OrganizationId = organizationId,
                 FunderProjectNumber = grantedFundingId,
                 PublicationId = postGrantedFundingToPublicationModel.PublicationId,
@@ -143,7 +143,7 @@ public class FunderController : ControllerBase
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     public async Task<IActionResult> GetGrantedFundingToPublication(string grantedFundingId, string organizationId, string publicationIdentifier)
     {
-        string clientId = HttpContext.User?.Claims.FirstOrDefault(claim => claim.Type == "clientId")?.Value;
+        string? clientId = HttpContext.User?.Claims.FirstOrDefault(claim => claim.Type == "clientId")?.Value;
         var entity = await _importDbContext.ImpLinkGrantedFundingToPublications
             .AsNoTracking()
             .FirstOrDefaultAsync(e =>
@@ -184,7 +184,7 @@ public class FunderController : ControllerBase
         {
             return BadRequest("Either PublicationId or Doi is required");
         }
-        string clientId = HttpContext.User?.Claims.FirstOrDefault(claim => claim.Type == "clientId")?.Value;
+        string? clientId = HttpContext.User?.Claims.FirstOrDefault(claim => claim.Type == "clientId")?.Value;
         var entity = await _importDbContext.ImpLinkGrantedFundingToPublications
             .FirstOrDefaultAsync(e =>
                 e.ClientId == clientId &&
@@ -218,7 +218,7 @@ public class FunderController : ControllerBase
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     public async Task<IActionResult> DeleteGrantedFundingToPublication(string grantedFundingId, string organizationId, string publicationIdentifier)
     {
-        string clientId = HttpContext.User?.Claims.FirstOrDefault(claim => claim.Type == "clientId")?.Value;
+        string? clientId = HttpContext.User?.Claims.FirstOrDefault(claim => claim.Type == "clientId")?.Value;
         var entity = await _importDbContext.ImpLinkGrantedFundingToPublications
             .FirstOrDefaultAsync(e =>
                 e.ClientId == clientId &&

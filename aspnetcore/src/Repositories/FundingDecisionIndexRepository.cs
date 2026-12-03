@@ -129,7 +129,8 @@ public class FundingDecisionIndexRepository : IndexRepositoryBase<FundingDecisio
         {
             foreach (var fundingGroupPerson in fundingDecision.SelfFundingGroupPerson)
             {
-                fundingGroupPersons.TryAdd(fundingGroupPerson.SourceId, ToFundingReceiver(fundingGroupPerson, fundingDecision.SourceId));
+                var sourceId = fundingGroupPerson.SourceId ?? throw new InvalidOperationException("Funding group person source ID is required.");
+                fundingGroupPersons.TryAdd(sourceId, ToFundingReceiver(fundingGroupPerson, fundingDecision.SourceId));
             }
         }
 
@@ -137,7 +138,8 @@ public class FundingDecisionIndexRepository : IndexRepositoryBase<FundingDecisio
         {
             foreach (var fundingGroupPerson in fundingDecision.ParentFundingGroupPerson)
             {
-                fundingGroupPersons.TryAdd(fundingGroupPerson.SourceId, ToFundingReceiver(fundingGroupPerson, fundingDecision.SourceId));
+                var sourceId = fundingGroupPerson.SourceId ?? throw new InvalidOperationException("Funding group person source ID is required.");
+                fundingGroupPersons.TryAdd(sourceId, ToFundingReceiver(fundingGroupPerson, fundingDecision.SourceId));
             }
         }
 

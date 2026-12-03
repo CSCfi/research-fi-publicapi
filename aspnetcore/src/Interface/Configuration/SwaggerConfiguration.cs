@@ -22,7 +22,7 @@ public class SwaggerConfiguration : IConfigureNamedOptions<SwaggerGenOptions>
         _openApiSettings = openApiSettings;
     }
 
-    public void Configure(string name, SwaggerGenOptions options)
+    public void Configure(string? name, SwaggerGenOptions options)
     {
         Configure(options);
     }

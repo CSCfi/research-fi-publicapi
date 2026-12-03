@@ -118,7 +118,7 @@ public class InfrastructureQueryGenerator : QueryGeneratorBase<InfrastructureSea
                     .Path(p => p.InfraResponsibleOrganization)
                     .Query(q => q
                         .Nested(n2 => n2
-                            .Path(p => p.InfraResponsibleOrganization.OrganizationIdentifier)
+                            .Path(p => p.InfraResponsibleOrganization!.OrganizationIdentifier)
                             .Query(q2 => q2
                                 .Term(m => m
                                     .Field(f => f.InfraResponsibleOrganization!.OrganizationIdentifier!.First().PidContent)
@@ -202,7 +202,7 @@ public class InfrastructureQueryGenerator : QueryGeneratorBase<InfrastructureSea
 
     protected override Func<QueryContainerDescriptor<Infrastructure>, QueryContainer> GenerateQueryForSingle(string id)
     {
-        return queryContainerDescriptor => queryContainerDescriptor.Term(query => query.Field(f => f.InfraIdentifier.KeyIdentifierURN).Value(id));
+        return queryContainerDescriptor => queryContainerDescriptor.Term(query => query.Field(f => f.InfraIdentifier!.KeyIdentifierURN).Value(id));
     }
 
     protected override Func<SortDescriptor<Infrastructure>, IPromise<IList<ISort>>> GenerateSortForSearch(InfrastructureSearchParameters parameters)

@@ -61,6 +61,7 @@ public class ResearchfiUrl
             }
             else if (resourceType == "infrastructure-service")
             {
+                ArgumentNullException.ThrowIfNull(infrastructureServiceId);
                 // https://wiki.eduuni.fi/x/pSHrJw
                 //
                 // Example:
