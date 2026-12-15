@@ -429,9 +429,6 @@ public class ResearchDatasetProfileTest
             DimResearchDataCatalog = new DimResearchDataCatalog
             {
                 Id = 7,
-                NameFi = "oldNameFi",
-                NameSv = "oldNameSv",
-                NameEn = "oldNameEn",
                 DimDescriptiveItems = new List<DimDescriptiveItem>
                 {
                     new() { DescriptiveItemType = "description", DescriptiveItemLanguage = "fi", DescriptiveItem = "Not a name" },
