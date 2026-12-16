@@ -4,7 +4,6 @@ using CSC.PublicApi.Service.Models.FundingDecision;
 using CSC.PublicApi.Service.Models.ResearchDataset;
 using CSC.PublicApi.Service.Models.Publication;
 using CSC.PublicApi.Service.Models.Infrastructure;
-using CSC.PublicApi.Service.Models.Organization;
 using FluentAssertions;
 using Xunit;
 
@@ -84,16 +83,4 @@ public class IndexNameSettingsTest
         actual.Should().Be("infrastructure index name");
     }
 
-    [Fact]
-    public void GetIndexNameForType_Organization_ShouldReturnIndexName()
-    {
-        // Arrange
-        _settings["CSC.PublicApi.Service.Models.Organization.Organization"] = "organization index name";
-
-        // Act
-        var actual = _settings.GetIndexNameForType(typeof(Service.Models.Organization.Organization));
-
-        // Assert
-        actual.Should().Be("organization index name");
-    }
 }

@@ -23,11 +23,6 @@ public static class ApiPolicies
         public const string Read = "InfrastructureRead";
     }
 
-    public static class Organization
-    {
-        public const string Read = "OrganizationRead";
-    };
-
     public static class ResearchDataset
     {
         public const string Read = "ResearchDatasetRead";
@@ -53,7 +48,6 @@ public static class ApiPolicies
         [FundingCall.Write] = "funding-call-write",
         [FundingDecision.Read] = "funding-decision-read",
         [Infrastructure.Read] = "infrastructure-read",
-        [Organization.Read] = "organization-read",
         [ResearchDataset.Read] = "research-dataset-read",
         [Publication.Read] = "publication-read",
         [Funder.Read] = "funder-read",
