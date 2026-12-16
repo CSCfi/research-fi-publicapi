@@ -16,6 +16,7 @@ public class Indexer
     private readonly IConfiguration _configuration;
     private readonly IndexNameSettings _indexNameSettings;
     private readonly IEnumerable<IIndexRepository> _indexRepositories;
+    private readonly IOrganizationCacheRepository _organizationCacheRepository;
 
     private readonly IMemoryCache _memoryCache;
 
@@ -25,6 +26,7 @@ public class Indexer
         IConfiguration configuration,
         IndexNameSettings indexNameSettings,
         IEnumerable<IIndexRepository> indexRepositories,
+        IOrganizationCacheRepository organizationCacheRepository,
         IMemoryCache memoryCache)
     {
         _logger = logger;
@@ -32,6 +34,7 @@ public class Indexer
         _configuration = configuration;
         _indexNameSettings = indexNameSettings;
         _indexRepositories = indexRepositories;
+        _organizationCacheRepository = organizationCacheRepository;
         _memoryCache = memoryCache;
     }
 
@@ -78,14 +81,10 @@ public class Indexer
         _logger.LogInformation("Populating Organization cache");
         Stopwatch stopWatchPopulateCache = new();
         stopWatchPopulateCache.Start();
-        var organizationRepository = _indexRepositories.SingleOrDefault(repo => repo.ModelType == typeof(Organization));
-        if (organizationRepository != null)
+        var organizations = await _organizationCacheRepository.GetAllAsync();
+        foreach (Organization organization in organizations)
         {
-            var organizations = await organizationRepository.GetAllAsync().ToListAsync();
-            foreach (Organization organization in organizations)
-            {
-                _memoryCache.Set(MemoryCacheKeys.OrganizationById(organization.Id), organization);
-            }
+            _memoryCache.Set(MemoryCacheKeys.OrganizationById(organization.Id), organization);
         }
         stopWatchPopulateCache.Stop();
         _logger.LogInformation("Populated Organization cache in {Elapsed}", stopWatchPopulateCache.Elapsed);
