@@ -7,10 +7,25 @@ Status: Draft
 
 Prepare the public API's indexing pipeline for organizations represented through
 `fact_organization_general`, including recognized and identifierless organizations
-and their parent relationships. This is an impact assessment and a plan, not an
-implementation specification: the database transition and intended API behavior
-still need confirmation. Preserve existing public behavior unless an intentional
-contract change is agreed.
+and their parent relationships. During the transition, organization data will
+exist in both the current and new representations simultaneously. This plan
+covers switching the application's affected organization reads to the new
+representation and verifying that it works; dropping old tables or removing
+other uses of them is out of scope.
+
+This update changes API V1 under the hood only:
+**there must be no changes visible to API users**. Database transition details
+remain to be confirmed; public behavior is not an open design decision.
+
+For equivalent logical data before and after the database migration, preserve
+response fields and values, identifiers, localized names, null/empty behavior,
+organization and contributor inclusion, hierarchy as presented, search/filter
+results, ordering, pagination and exports. Do not expose new identifiers, names,
+organization types or hierarchy levels merely because the new schema supports
+them. Shared indexing changes must also leave V2 dataset behavior unchanged.
+Internal representations may change only as needed to maintain these results.
+If the new data cannot reproduce existing behavior, treat that as a blocker to
+resolve with the database owners, not as permission to alter the API.
 
 The current flow is SQL Server -> EF Core projections and repository
 post-processing -> Elasticsearch -> API and JSON exports. A database change will
@@ -28,8 +43,8 @@ not appear in API responses until the affected indices have been rebuilt.
 - [`FactContribution`](../aspnetcore/src/DatabaseContext/Entities/FactContribution.cs)
   currently exposes all three links: recognized organization, legacy
   [`DimIdentifierlessDatum`](../aspnetcore/src/DatabaseContext/Entities/DimIdentifierlessDatum.cs),
-  and the new bridge. The presence of a scaffolded property does not establish
-  when it will be populated or which link is authoritative.
+  and the new bridge. For migrated organization reads, the new bridge is the
+  target source; confirm its population and semantics before switching.
 - The legacy identifierless table also has other uses, including field values;
   do not assume the whole table is obsolete. Consent entities reference the new
   bridge, but no production reader outside generated entities/context was found
@@ -42,10 +57,10 @@ not appear in API responses until the affected indices have been rebuilt.
 
 | Area | Current behavior and risk | Investigation / likely work |
 | --- | --- | --- |
-| Research datasets | [`ResearchDatasetProfile`](../aspnetcore/src/Repositories/Maps/ResearchDatasetProfile.cs) filters and projects contributions using legacy IDs. [`ResearchDatasetIndexRepository`](../aspnetcore/src/Repositories/ResearchDatasetIndexRepository.cs) picks direct recognized organization, then a recognized organization linked from legacy identifierless data, then the legacy name. A bridge-only contribution can be filtered out. | Define transition precedence, map both new organization types, preserve person and role, and keep IDs, language variants and empty/sentinel handling consistent with the agreed contract. Review [`ContributorHelper`](../aspnetcore/src/Service.Models/ResearchDataset/ContributorHelper.cs) if still needed. |
-| Publication organizations and authors | [`PublicationProfile`](../aspnetcore/src/Repositories/Maps/PublicationProfile.cs) projects `DimOrganizationId`, including contributions from organization parts of co-publications. [`PublicationIndexRepository`](../aspnetcore/src/Repositories/PublicationIndexRepository.cs) resolves these IDs through the cache and groups units by `ParentId`; some unit paths assume a parent exists. Bridge-only links or different hierarchy shapes can be missed or fail. | Decide how bridge identities and parent paths map to main organizations, units, author affiliations and co-publications, including missing parents and multiple levels. Preserve existing recognized organization and unit identifiers where required. |
+| Research datasets | [`ResearchDatasetProfile`](../aspnetcore/src/Repositories/Maps/ResearchDatasetProfile.cs) filters and projects contributions using legacy IDs. [`ResearchDatasetIndexRepository`](../aspnetcore/src/Repositories/ResearchDatasetIndexRepository.cs) picks direct recognized organization, then a recognized organization linked from legacy identifierless data, then the legacy name. A bridge-only contribution can be filtered out. | Map both new organization types to reproduce the current precedence and output for equivalent data, preserving person, role, IDs, language variants and empty/sentinel handling. Review [`ContributorHelper`](../aspnetcore/src/Service.Models/ResearchDataset/ContributorHelper.cs) if still needed. |
+| Publication organizations and authors | [`PublicationProfile`](../aspnetcore/src/Repositories/Maps/PublicationProfile.cs) projects `DimOrganizationId`, including contributions from organization parts of co-publications. [`PublicationIndexRepository`](../aspnetcore/src/Repositories/PublicationIndexRepository.cs) resolves these IDs through the cache and groups units by `ParentId`; some unit paths assume a parent exists. Bridge-only links or different hierarchy shapes can be missed or fail. | Map bridge identities and parent paths to the existing main organization, unit, author affiliation and co-publication outputs. Preserve recognized organization and unit identifiers and existing inclusion behavior; investigate missing parents and multiple levels without introducing new visible hierarchy. |
 | Organization lookup and hierarchy | [`OrganizationCacheRepository`](../aspnetcore/src/Repositories/OrganizationCacheRepository.cs) reads recognized organizations for the indexer cache; [`OrganizationProfile`](../aspnetcore/src/Repositories/Maps/OrganizationProfile.cs) derives `ParentId` from `DimOrganizationBroader`. [`Indexer`](../aspnetcore/src/Indexer/Indexer.cs) preloads this projection into a cache keyed by recognized organization ID. | Determine whether the legacy hierarchy remains valid and whether separate bridge-keyed lookup is needed. Avoid mixing bridge IDs and dimension IDs or silently collapsing distinct bridge rows. Check cache population and its consumers. |
-| Infrastructure participants | [`InfrastructureProfile`](../aspnetcore/src/Repositories/Maps/InfrastructureProfile.cs) selects participant contributions only when `DimOrganizationId != -1`. [`InfrastructureServiceIndexRepository`](../aspnetcore/src/Repositories/InfrastructureServiceIndexRepository.cs) separately selects recognized IDs from contributions. [`InfrastructureIndexRepository`](../aspnetcore/src/Repositories/InfrastructureIndexRepository.cs) enriches organizations using the cache. | Confirm whether these contribution types migrate and whether identifierless participants are intended in the API. If so, update both infrastructure and embedded infrastructure-on-service paths consistently; preserve recognized PIDs. Responsible organizations currently use a separate direct reference: change only if its source changes. |
+| Infrastructure participants | [`InfrastructureProfile`](../aspnetcore/src/Repositories/Maps/InfrastructureProfile.cs) selects participant contributions only when `DimOrganizationId != -1`. [`InfrastructureServiceIndexRepository`](../aspnetcore/src/Repositories/InfrastructureServiceIndexRepository.cs) separately selects recognized IDs from contributions. [`InfrastructureIndexRepository`](../aspnetcore/src/Repositories/InfrastructureIndexRepository.cs) enriches organizations using the cache. | Confirm whether these contribution types migrate. If so, update both infrastructure and embedded infrastructure-on-service paths to preserve current participant inclusion and recognized PIDs. Do not newly expose identifierless participants. Responsible organizations currently use a separate direct reference: change only if its source changes. |
 
 ### Conditional or downstream impact
 
@@ -62,8 +77,8 @@ not appear in API responses until the affected indices have been rebuilt.
   [`dataset organization`](../aspnetcore/src/ApiModels/Common/ResearchDataset/Organization.cs)
   has nullable ID and names, while
   [`publication organization`](../aspnetcore/src/ApiModels/V1/Publication/Organization.cs)
-  exposes a main organization and units. Decide whether and how identifierless or deeper
-  structures should appear rather than inventing public identifiers.
+  exposes a main organization and units. Preserve their current representation
+  and inclusion rules; do not invent public identifiers or expose deeper structures.
 - Preserve search semantics when indexed values change: dataset organization
   name/ID filters in
   [`ResearchDatasetQueryGenerator`](../aspnetcore/src/ElasticService/ElasticSearchQueryGenerators/ResearchDatasetQueryGenerator.cs),
@@ -71,8 +86,8 @@ not appear in API responses until the affected indices have been rebuilt.
   [`PublicationQueryGenerator`](../aspnetcore/src/ElasticService/ElasticSearchQueryGenerators/PublicationQueryGenerator.cs),
   and infrastructure participant identifier filters in
   [`InfrastructureQueryGenerator`](../aspnetcore/src/ElasticService/ElasticSearchQueryGenerators/InfrastructureQueryGenerator.cs).
-  Review API mapping, Elasticsearch mappings and exports if public shapes or ID
-  meanings change; changes to these are not automatically required.
+  Review API mapping, Elasticsearch mappings and exports for unintended changes
+  if internal indexed data changes. Public shapes and ID meanings must not change.
 - [`DatabasePreflightCheck`](../aspnetcore/src/Indexer/DatabasePreflightCheck.cs)
   counts publication contribution references, not organization links. It can
   pass even if organization resolution breaks. Assess a targeted operational
@@ -117,49 +132,55 @@ Existing coverage is **not sufficient for this migration**:
 1. What are the authoritative FK/sentinel rules for absent recognized,
    identifierless and parent links? Can both organization links be meaningful,
    neither be meaningful, or a parent be self-referential? Are cycles possible?
-2. Which contribution types and other tables migrate, when are bridge rows
-   populated, and how long will legacy fields remain populated? What is the
-   precedence if old and new values disagree, and how should invalid or missing
-   links be reported?
+2. Which contribution types and other relationships must use the bridge, and
+   when is the new representation fully populated? How does it reproduce
+   current resolution results? How should discrepancies, invalid or missing
+   links be reported internally without changing API behavior?
 3. Can the same dimension row have multiple bridge rows, parents or sources?
    How many hierarchy levels and recognized/identifierless combinations must
    be supported? How is a bridge node linked to an existing public organization
    or unit identity?
-4. Should identifierless organizations appear in each relevant endpoint and
-   in search/export? Which names, `NameUnd`, unlinked
-   identifiers and web links should be exposed? Do not treat an unlinked
-   identifier as an established PID without an explicit decision.
-5. Are existing dataset IDs, publication organization/unit filters and current
-   V1/V2 response shapes required to remain unchanged? How should a hierarchy
-   that does not fit the existing main/unit structure be represented?
+4. Which bridge fields reproduce the existing endpoint and export values,
+   including legacy names and `NameUnd`? How do we preserve existing inclusion
+   and search behavior without exposing new unlinked identifiers or web links?
+5. How can new hierarchy shapes reproduce the current main/unit representation?
+   If equivalent legacy output cannot be derived, what database changes or
+   migration data are required before rollout?
 6. What schema/data rollout sequence, SQL Server test environment, representative
    sanitized fixtures, and rollback window are available?
 
 Record answers and concrete examples in this plan before selecting the final
-mapping and transition strategy.
+mapping and cutover details.
 
 ## Implementation phases
 
-1. **Agree on data and contracts.** Obtain schema/data examples covering both
-   organization types, parent relationships, sentinel values and mixed old/new
-   rows. Resolve the decisions above and identify exactly which relationship
-   types and outputs change. Document compatibility and rejection/logging rules.
+1. **Confirm data migration rules.** Obtain schema/data examples covering both
+   organization types, parent relationships, sentinel values and simultaneously
+   populated old/new representations. Resolve the decisions above, identify
+   affected reads, and document how existing outputs and internal error reporting
+   are preserved.
 2. **Prepare the model and baseline.** Review any regenerated scaffold against
-   the actual schema. Capture representative old output and search results;
-   confirm the SQL Server validation environment and current test baseline.
-3. **Implement only confirmed consumers.** Update dataset contribution
+   the actual schema. Capture representative current API V1 output, export
+   and search results, plus shared V2 dataset output, against data populated in
+   both representations. Confirm the SQL Server validation environment and
+   current test baseline.
+3. **Switch affected reads.** Update dataset contribution
    projection and resolution, publication lookup/hierarchy and infrastructure
-   participant paths as applicable. Keep identity namespaces explicit; avoid
-   duplicate indexing and preserve person/role information. Retain legacy paths
-   only for the agreed transition, with a defined removal condition. Review
-   direct-FK/cache consumers for regressions.
+   participant paths as applicable to read the new representation. Keep identity
+   namespaces explicit; avoid duplicate indexing and preserve person/role
+   information. Do not silently fall back to legacy organization reads in a way
+   that hides missing or incorrect new data. Retain unrelated uses of the old
+   tables and review direct-FK/cache consumers for regressions.
 4. **Validate and deploy.** Run focused tests and a real SQL Server query check,
-   then the relevant project/solution build and tests. Compare representative
-   indexed documents, API responses, search filters and exports against the
-   agreed baseline. Coordinate schema/data deployment with indexer deployment
-   and reindexing. Monitor missing links, counts, errors and indexing duration.
+   then the relevant project/solution build and tests. While both representations
+   are populated, compare representative indexed documents, API V1 responses,
+   search filters and exports against the original baseline for equivalent data,
+   and verify shared V2 dataset responses and search behavior. Confirm the
+   affected reads actually use the new representation, then deploy and reindex.
+   Monitor discrepancies, missing links, counts, errors and indexing duration.
+   Leave old tables in place; their eventual removal is a separate task.
 
-Phases are sequential; phase 1 is a prerequisite for all behavior changes.
+Phases are sequential; phase 1 is a prerequisite for implementation.
 Timing and ownership are to be agreed after schema and rollout details are known.
 
 ## Focused test proposal
@@ -170,46 +191,55 @@ where practical.
 
 1. **Dataset contribution resolution**, a parameterized set in the existing
    projection/repository tests: recognized bridge, identifierless bridge and
-   absent/sentinel bridge (plus legacy fallback only if supported). Assert final
+   absent/sentinel bridge. Assert final
    organization ID/names, person/role preservation, no empty phantom
-   organization and the agreed conflict precedence. Include a bridge-only
-   contribution to catch the existing filter.
+   organization and legacy-equivalent output. Include simultaneous old/new
+   values and a distinguishing mismatch or absent legacy link to prove the new
+   source is read, and a bridge-only contribution to catch the existing filter.
 2. **Publication hierarchy**, a small repository/projection test covering a
-   recognized main organization with an identifierless or recognized child as
-   agreed, including the single-item indexing path and an absent parent. Assert
-   main/unit and author output, stable public identifiers, and no crash or
-   unintended duplicates. Add co-publication coverage only if its contribution
-   handling changes.
+   recognized main organization with a bridge-backed child corresponding to an
+   existing unit, including the single-item indexing path and an absent parent.
+   Compare legacy and bridge-backed main/unit and author output, including
+   identifiers and inclusion, with no crash or unintended duplicates. Add
+   co-publication coverage only if its contribution handling changes.
 3. **Relational smoke test**, against a disposable or explicitly provisioned
    SQL Server test database with minimal representative bridge fixtures. Exercise
    the actual `ProjectTo`/repository query and post-processing for recognized
    and identifierless dataset contributions, including a parent if used;
-   assert output rather than merely successful SQL execution. In-memory
+   compare resulting public V1 output with the equivalent legacy baseline,
+   while both representations are populated. Also verify the actual query uses
+   the bridge rather than succeeding through legacy data. In-memory
    `AsQueryable()` tests cannot verify SQL Server translation or sentinel joins.
    Do not rely on production data or introduce a new test framework by default;
    if SQL Server is unavailable, record this as an explicit release blocker.
 
 If infrastructure participant contributions are confirmed to migrate, add
 one focused regression case for both infrastructure and service participant
-paths, ideally parameterized/reusing fixtures. If API shape or filtering changes
-are agreed, add only the corresponding V1/V2 mapping or search assertion(s).
-Existing funding and infrastructure tests should continue to pass.
+paths, ideally parameterized/reusing fixtures. Add a focused V1 search/filter
+regression assertion for affected organization IDs or names and verify the shared
+V2 dataset path against its existing baseline; reuse existing mapping tests where
+possible. Existing funding and infrastructure tests should continue to pass.
 
 ## Rollout, risks and acceptance
 
-- Stage and verify schema plus data population before enabling a reader that
-  depends on the bridge. If mixed-version compatibility is required, define its
-  behavior and removal date explicitly. Benchmark representative query size,
-  cache memory and indexing duration; hierarchy joins must not multiply records.
+- Verify new data is complete and consistent with the old representation before
+  switching readers. Keep both representations populated during validation and
+  rollback; surface discrepancies rather than masking them with legacy fallback.
+  Benchmark representative query size, cache memory and indexing duration;
+  hierarchy joins must not multiply records.
 - Rebuild all affected Elasticsearch indices after database and indexer changes.
   Validate counts and representative documents and filters before exposing the
   result. Index switching can remove old indices; arrange an independently
   retained snapshot or a proven rebuild path before rollout, and document how to
   restore both compatible database/indexer versions and indices if rollback is
   needed. Do not assume the old index remains available.
-- **Acceptance:** confirmed affected relationships are resolved without lost or
-  duplicated contributors; recognized IDs and agreed public behavior remain
-  stable; identifierless names and hierarchy follow the agreed contract; absent
-  links are handled and reported per decision; existing unrelated consumers
-  remain unchanged; focused tests, SQL Server validation, build and relevant
-  regression tests pass; reindex and rollback procedures are verified.
+- **Acceptance:** for equivalent data, API V1 responses, identifiers, null/empty
+  values, hierarchy, search/filter results, ordering, pagination and exports
+  match the pre-migration baseline, with no lost, added or duplicated
+  contributors or newly exposed fields. Affected organization reads are verified
+  to use the new representation while both are populated; shared V2 dataset
+  behavior and unrelated consumers remain unchanged. Absent links are handled
+  without changing public behavior and reported internally as appropriate;
+  focused tests, SQL Server validation, build and relevant regression tests pass;
+  reindex and rollback procedures are verified. No old tables are dropped as
+  part of this plan.
