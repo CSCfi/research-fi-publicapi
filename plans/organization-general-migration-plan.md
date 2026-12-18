@@ -129,28 +129,99 @@ Existing coverage is **not sufficient for this migration**:
 
 ## Decisions needed before implementation
 
-1. What are the authoritative FK/sentinel rules for absent recognized,
-   identifierless and parent links? Can both organization links be meaningful,
-   neither be meaningful, or a parent be self-referential? Are cycles possible?
-2. Which contribution types and other relationships must use the bridge, and
-   when is the new representation fully populated? How does it reproduce
-   current resolution results? How should discrepancies, invalid or missing
-   links be reported internally without changing API behavior?
-3. Can the same dimension row have multiple bridge rows, parents or sources?
-   How many hierarchy levels and recognized/identifierless combinations must
-   be supported? How is a bridge node linked to an existing public organization
-   or unit identity?
-4. Which bridge fields reproduce the existing endpoint and export values,
-   including legacy names and `NameUnd`? How do we preserve existing inclusion
-   and search behavior without exposing new unlinked identifiers or web links?
-5. How can new hierarchy shapes reproduce the current main/unit representation?
-   If equivalent legacy output cannot be derived, what database changes or
-   migration data are required before rollout?
-6. What schema/data rollout sequence, SQL Server test environment, representative
-   sanitized fixtures, and rollback window are available?
+The examples below are hypothetical: IDs are illustrative, and `absent` means
+the database's not-yet-confirmed representation of a missing relationship, not
+a literal database value. These questions concern how to preserve the **existing**
+API output, not whether to change it.
 
-Record answers and concrete examples in this plan before selecting the final
-mapping and cutover details.
+### 1. How are missing links and roots represented?
+
+`FactOrganizationGeneral` has non-nullable integer references to both
+`DimOrganization` and `DimIdentifierlessOrganization`, as well as a non-nullable
+`ParentOrgGeneralId`. For example:
+
+| Bridge row | Recognized organization | Identifierless organization | Parent |
+| --- | --- | --- | --- |
+| `FactOrganizationGeneral.Id = 100` | `DimOrganization.Id = 10` | absent | absent |
+| `FactOrganizationGeneral.Id = 101` | absent | `DimIdentifierlessOrganization.Id = 20` | bridge `100` |
+
+What actual FK values represent `absent`? Are there sentinel rows (and, if so,
+which values), or another convention? Can both organization references point to
+real rows, or can neither? For a root, does the parent point to a sentinel or
+itself? Can other cycles exist? The legacy code checks `-1` in some places; do
+not assume that convention also applies to the new links.
+
+### 2. Which reads switch, and how do we detect inconsistent data?
+
+For example, a dataset's `FactContribution` may currently have
+`DimOrganizationId = 10` and also have `FactOrganizationGeneralId = 100`.
+During the transition, does bridge `100` always describe the same contributor
+as the old links? Are bridge links populated for every relevant dataset,
+publication and infrastructure contribution before the application switches?
+Which other organization relationships need the new path?
+
+If the legacy link points to organization `10`, but bridge `100` points to a
+different organization or is missing, how should that discrepancy be detected
+and reported to operators? What stops rollout until the data is corrected?
+The new representation is the target for affected reads; a silent fallback to
+the old link must not make an incomplete migration look successful.
+
+### 3. Can a single organization have multiple bridge contexts?
+
+For example, suppose bridge rows `100` and `200` both point to
+`DimOrganization.Id = 10`, but have different parents or sources. Can this
+occur, and if so, which parent should a `FactContribution` referencing row
+`200` use? Can either parent or child be identifierless, and how many levels
+can occur?
+
+The current cache is keyed by `DimOrganization.Id`, so both rows would otherwise
+share key `10`. How can each bridge context be retained without collisions or
+duplicating a public organization? Which existing public organization or unit
+ID corresponds to each context?
+
+### 4. How do new fields reproduce existing names and identifiers?
+
+For example, a legacy identifierless dataset contributor may use
+`DimIdentifierlessDatum.ValueFi = "Example institute"` and
+`ValueUnd = "Example Institute"`; the current dataset projection maps these to
+`NameFi` and `NameVariants`, respectively. Which
+`DimIdentifierlessOrganization` fields contain those same values? If both a
+recognized and an identifierless record have names, which values reproduce the
+current output? What if a translation is missing?
+
+Can the existing ID, name and name-variant search results and exports be
+reproduced from the new representation? `UnlinkedIdentifier` and `WeblinkUrl`
+must not be newly exposed simply because they are available. Confirm that all
+fields needed for existing output are populated.
+
+### 5. How does a bridge hierarchy reproduce publication output?
+
+For example, a publication currently shows a recognized university as its
+organization and a department as one of its units, using the existing
+organization and local unit IDs. Suppose the bridge instead represents
+university -> faculty -> department, or has an identifierless node between
+the university and department. Which bridge nodes correspond to that same
+existing organization and unit? How can the same author affiliations and
+organization/unit filters be preserved without exposing an extra level?
+
+If the new data cannot recover the existing IDs or relationships, what data
+must be supplied or corrected before rollout? Do not resolve the mismatch by
+changing the API representation.
+
+### 6. How will the switch be verified and rolled back?
+
+For example, can the database team provide sanitized rows for the same dataset
+contributor and publication unit in both representations at the same time?
+Which environment has a representative SQL Server database for comparing the
+current indexed/API results with results produced from the new links?
+
+When will both representations be complete and kept in sync, who confirms
+discrepancies are resolved, and what is the rollback window? If validation
+fails after reindexing, can the previous application and indices be restored
+while the old data is still populated? Dropping old tables is outside this plan.
+
+Record answers and representative examples in this plan before selecting the
+final mapping and cutover details.
 
 ## Implementation phases
 
