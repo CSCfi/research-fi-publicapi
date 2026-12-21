@@ -1,7 +1,7 @@
 # Organization general migration plan
 
-Status: Draft
-2026-12-16
+Status: In Progress
+2026-12-21
 
 ## Goal and scope
 
@@ -227,11 +227,41 @@ No open items currently. Record any new questions here and move their answers
 to the preceding section when resolved.
 
 ## Implementation phases
+### Progress summary
 
-1. **Confirm data migration rules.** Obtain schema/data examples covering both
-   organization types, parent relationships, sentinel values and simultaneously
-   populated old/new representations. Resolve the decisions above, identify
-   affected reads, and document how existing outputs are preserved.
+- [~] **1. Confirm data migration rules.** Schema and rule confirmation is largely
+  complete. The following parts are processed:
+  - [x] Reviewed the scaffolded bridge entities and foreign-key relationships.
+  - [x] Confirmed `-1` sentinel behavior for organization and parent references.
+  - [x] Confirmed recognized and identifierless bridge combinations and parent
+    sentinel/uniqueness rules.
+  - [x] Resolved bridge consistency during transition, hierarchy combinations,
+    publication depth and identifierless name-field mappings.
+  - [x] Identified the affected dataset, publication and infrastructure reads,
+    conditional cache/funding consumers and public API boundaries.
+  - [x] Documented preservation rules for existing V1 output and shared V2
+    dataset behavior.
+  - [ ] Obtain representative live, simultaneously populated old/new database
+    rows for both organization types and parent relationships. The examples in
+    this plan are illustrative and do not yet verify real migrated data.
+- [~] **2. Prepare the model and baseline.** Partially prepared:
+  - [x] Scaffolded `FactOrganizationGeneral`, `DimIdentifierlessOrganization`
+    and `FactContribution.FactOrganizationGeneralId` entities are present.
+  - [ ] Review a regenerated scaffold against the actual deployed schema.
+  - [ ] Capture representative API V1, export, search and shared V2 dataset
+    baselines while both representations are populated.
+  - [ ] Confirm the SQL Server validation setup and current test baseline.
+- [ ] **3. Switch affected reads.** Not started. Repository searches confirm that
+  dataset, publication and infrastructure paths still use legacy organization
+  IDs or old identifierless data; no production repository currently consumes
+  `FactOrganizationGeneral` for these reads.
+- [ ] **4. Validate and deploy.** Not started.
+
+1. **Confirm data migration rules.** Obtain representative live schema/data
+   examples covering both organization types, parent relationships, sentinel
+   values and simultaneously populated old/new representations. Resolve the
+   decisions above, identify affected reads, and document how existing outputs
+   are preserved.
 2. **Prepare the model and baseline.** Review any regenerated scaffold against
    the actual schema. Capture representative current API V1 output, export
    and search results, plus shared V2 dataset output, against data populated in
