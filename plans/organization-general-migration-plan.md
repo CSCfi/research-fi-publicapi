@@ -37,14 +37,17 @@ not appear in API responses until the affected indices have been rebuilt.
   references both [`DimOrganization`](../aspnetcore/src/DatabaseContext/Entities/DimOrganization.cs)
   and [`DimIdentifierlessOrganization`](../aspnetcore/src/DatabaseContext/Entities/DimIdentifierlessOrganization.cs),
   and has a self-referencing parent. The scaffolded foreign keys, including the
-  parent, are non-nullable integers. This alone does **not** establish which
-  values mean absent, how the two organization references interact, or whether
-  one recognized organization can have several bridge rows.
+  parent, are non-nullable integers. A SQL Server check confirmed that `-1`
+  marks an absent row. Each organization bridge row has exactly one real
+  organization reference: either `DimOrganizationId` or
+  `DimIdentifierlessOrganizationId` is `-1`, but not both. Whether one
+  recognized organization can have several bridge rows remains open. All
+  roots use `ParentOrgGeneralId = -1`, and parent cycles do not exist.
 - [`FactContribution`](../aspnetcore/src/DatabaseContext/Entities/FactContribution.cs)
   currently exposes all three links: recognized organization, legacy
   [`DimIdentifierlessDatum`](../aspnetcore/src/DatabaseContext/Entities/DimIdentifierlessDatum.cs),
   and the new bridge. For migrated organization reads, the new bridge is the
-  target source; confirm its population and semantics before switching.
+  target source for affected reads.
 - The legacy identifierless table also has other uses, including field values;
   do not assume the whole table is obsolete. Consent entities reference the new
   bridge, but no production reader outside generated entities/context was found
@@ -60,7 +63,7 @@ not appear in API responses until the affected indices have been rebuilt.
 | Research datasets | [`ResearchDatasetProfile`](../aspnetcore/src/Repositories/Maps/ResearchDatasetProfile.cs) filters and projects contributions using legacy IDs. [`ResearchDatasetIndexRepository`](../aspnetcore/src/Repositories/ResearchDatasetIndexRepository.cs) picks direct recognized organization, then a recognized organization linked from legacy identifierless data, then the legacy name. A bridge-only contribution can be filtered out. | Map both new organization types to reproduce the current precedence and output for equivalent data, preserving person, role, IDs, language variants and empty/sentinel handling. Review [`ContributorHelper`](../aspnetcore/src/Service.Models/ResearchDataset/ContributorHelper.cs) if still needed. |
 | Publication organizations and authors | [`PublicationProfile`](../aspnetcore/src/Repositories/Maps/PublicationProfile.cs) projects `DimOrganizationId`, including contributions from organization parts of co-publications. [`PublicationIndexRepository`](../aspnetcore/src/Repositories/PublicationIndexRepository.cs) resolves these IDs through the cache and groups units by `ParentId`; some unit paths assume a parent exists. Bridge-only links or different hierarchy shapes can be missed or fail. | Map bridge identities and parent paths to the existing main organization, unit, author affiliation and co-publication outputs. Preserve recognized organization and unit identifiers and existing inclusion behavior; investigate missing parents and multiple levels without introducing new visible hierarchy. |
 | Organization lookup and hierarchy | [`OrganizationCacheRepository`](../aspnetcore/src/Repositories/OrganizationCacheRepository.cs) reads recognized organizations for the indexer cache; [`OrganizationProfile`](../aspnetcore/src/Repositories/Maps/OrganizationProfile.cs) derives `ParentId` from `DimOrganizationBroader`. [`Indexer`](../aspnetcore/src/Indexer/Indexer.cs) preloads this projection into a cache keyed by recognized organization ID. | Determine whether the legacy hierarchy remains valid and whether separate bridge-keyed lookup is needed. Avoid mixing bridge IDs and dimension IDs or silently collapsing distinct bridge rows. Check cache population and its consumers. |
-| Infrastructure participants | [`InfrastructureProfile`](../aspnetcore/src/Repositories/Maps/InfrastructureProfile.cs) selects participant contributions only when `DimOrganizationId != -1`. [`InfrastructureServiceIndexRepository`](../aspnetcore/src/Repositories/InfrastructureServiceIndexRepository.cs) separately selects recognized IDs from contributions. [`InfrastructureIndexRepository`](../aspnetcore/src/Repositories/InfrastructureIndexRepository.cs) enriches organizations using the cache. | Confirm whether these contribution types migrate. If so, update both infrastructure and embedded infrastructure-on-service paths to preserve current participant inclusion and recognized PIDs. Do not newly expose identifierless participants. Responsible organizations currently use a separate direct reference: change only if its source changes. |
+| Infrastructure participants | [`InfrastructureProfile`](../aspnetcore/src/Repositories/Maps/InfrastructureProfile.cs) selects participant contributions only when `DimOrganizationId != -1`. [`InfrastructureServiceIndexRepository`](../aspnetcore/src/Repositories/InfrastructureServiceIndexRepository.cs) separately selects recognized IDs from contributions. [`InfrastructureIndexRepository`](../aspnetcore/src/Repositories/InfrastructureIndexRepository.cs) enriches organizations using the cache. | Update infrastructure and embedded infrastructure-on-service participant paths to use the bridge while preserving current inclusion and recognized PIDs. Do not newly expose identifierless participants. Leave the separate direct responsible-organization reference unchanged. |
 
 ### Conditional or downstream impact
 
@@ -70,9 +73,8 @@ not appear in API responses until the affected indices have been rebuilt.
   [`FundingCallProfile`](../aspnetcore/src/Repositories/Maps/FundingCallProfile.cs),
   [`FundingDecisionProfile`](../aspnetcore/src/Repositories/Maps/FundingDecisionProfile.cs),
   and [`FundingDecisionIndexRepository`](../aspnetcore/src/Repositories/FundingDecisionIndexRepository.cs).
-  They depend on the recognized-organization cache and must be regression-checked
-  if cache identity or source changes. Migrate their relationships only if the
-  database owners confirm they change.
+  Leave these relationships unchanged. They depend on the recognized-organization
+  cache and must be regression-checked if cache identity or source changes.
 - Public shapes have different capabilities:
   [`dataset organization`](../aspnetcore/src/ApiModels/Common/ResearchDataset/Organization.cs)
   has nullable ID and names, while
@@ -88,10 +90,6 @@ not appear in API responses until the affected indices have been rebuilt.
   [`InfrastructureQueryGenerator`](../aspnetcore/src/ElasticService/ElasticSearchQueryGenerators/InfrastructureQueryGenerator.cs).
   Review API mapping, Elasticsearch mappings and exports for unintended changes
   if internal indexed data changes. Public shapes and ID meanings must not change.
-- [`DatabasePreflightCheck`](../aspnetcore/src/Indexer/DatabasePreflightCheck.cs)
-  counts publication contribution references, not organization links. It can
-  pass even if organization resolution breaks. Assess a targeted operational
-  check after the new data rules and expected population are known.
 - EF entities and [`ApiDbContext`](../aspnetcore/src/DatabaseContext/ApiDbContext.cs)
   are generated. If the deployed schema differs from the current scaffold,
   have the schema owner regenerate and review them using the documented
@@ -127,46 +125,52 @@ Existing coverage is **not sufficient for this migration**:
   infrastructure-service lookup and excludes generated entities. It is not a
   fresh measurement or evidence of SQL translation.
 
-## Decisions needed before implementation
+## Decisions and answers
 
-The examples below are hypothetical: IDs are illustrative, and `absent` means
-the database's not-yet-confirmed representation of a missing relationship, not
-a literal database value. These questions concern how to preserve the **existing**
-API output, not whether to change it.
-
-### 1. How are missing links and roots represented?
+### Missing links and roots
 
 `FactOrganizationGeneral` has non-nullable integer references to both
 `DimOrganization` and `DimIdentifierlessOrganization`, as well as a non-nullable
-`ParentOrgGeneralId`. For example:
+`ParentOrgGeneralId`. The database check confirmed `-1` marks an absent row.
+Exactly one of the two organization references is real and the other is `-1`:
+both cannot be real, and both cannot be `-1`. All roots use
+`ParentOrgGeneralId = -1`, and parent cycles do not exist. For example:
 
-| Bridge row | Recognized organization | Identifierless organization | Parent |
+| Bridge row | `DimOrganizationId` | `DimIdentifierlessOrganizationId` | `ParentOrgGeneralId` |
 | --- | --- | --- | --- |
-| `FactOrganizationGeneral.Id = 100` | `DimOrganization.Id = 10` | absent | absent |
-| `FactOrganizationGeneral.Id = 101` | absent | `DimIdentifierlessOrganization.Id = 20` | bridge `100` |
+| `FactOrganizationGeneral.Id = 100` | `10` | `-1` | `-1` (no parent) |
+| `FactOrganizationGeneral.Id = 101` | `-1` | `20` | `100` |
 
-What actual FK values represent `absent`? Are there sentinel rows (and, if so,
-which values), or another convention? Can both organization references point to
-real rows, or can neither? For a root, does the parent point to a sentinel or
-itself? Can other cycles exist? The legacy code checks `-1` in some places; do
-not assume that convention also applies to the new links.
+IDs other than `-1` are illustrative.
 
-### 2. Which reads switch, and how do we detect inconsistent data?
+### Contributor consistency during transition
 
-For example, a dataset's `FactContribution` may currently have
-`DimOrganizationId = 10` and also have `FactOrganizationGeneralId = 100`.
-During the transition, does bridge `100` always describe the same contributor
-as the old links? Are bridge links populated for every relevant dataset,
-publication and infrastructure contribution before the application switches?
-Which other organization relationships need the new path?
+The bridge linked by a `FactContribution` describes the same contributor as
+its old organization links during the transition. For example, when a dataset
+contribution has `DimOrganizationId = 10` and `FactOrganizationGeneralId = 100`,
+bridge `100` describes the same contributor as the old links.
 
-If the legacy link points to organization `10`, but bridge `100` points to a
-different organization or is missing, how should that discrepancy be detected
-and reported to operators? What stops rollout until the data is corrected?
-The new representation is the target for affected reads; a silent fallback to
-the old link must not make an incomplete migration look successful.
+Bridge links will be populated for every relevant dataset, publication and
+infrastructure contribution before the application switches.
 
-### 3. Can a single organization have multiple bridge contexts?
+Database data may be assumed consistent; detecting or reporting data anomalies
+is outside this plan.
+
+### Other organization relationships
+
+The current database model remains valid. Organization relationships outside
+`FactContribution`, such as funding call organizations linked through
+`br_organizations_fund_call_programmes`, remain unchanged; they should not be
+migrated to the new organization bridge. Existing cache consumers must continue
+to work.
+
+## Decisions needed before implementation
+
+The examples below are hypothetical. These questions concern how to preserve
+the **existing** API output, not whether to change it. When an item is answered,
+move its decision and answer to the preceding section.
+
+### 1. Can a single organization have multiple bridge contexts?
 
 For example, suppose bridge rows `100` and `200` both point to
 `DimOrganization.Id = 10`, but have different parents or sources. Can this
@@ -179,22 +183,22 @@ share key `10`. How can each bridge context be retained without collisions or
 duplicating a public organization? Which existing public organization or unit
 ID corresponds to each context?
 
-### 4. How do new fields reproduce existing names and identifiers?
+### 2. How do new fields reproduce existing names and identifiers?
 
 For example, a legacy identifierless dataset contributor may use
 `DimIdentifierlessDatum.ValueFi = "Example institute"` and
 `ValueUnd = "Example Institute"`; the current dataset projection maps these to
 `NameFi` and `NameVariants`, respectively. Which
-`DimIdentifierlessOrganization` fields contain those same values? If both a
-recognized and an identifierless record have names, which values reproduce the
-current output? What if a translation is missing?
+`DimIdentifierlessOrganization` fields contain those same values? For a
+recognized bridge row, which `DimOrganization` fields reproduce the current
+output? What if a translation is missing?
 
 Can the existing ID, name and name-variant search results and exports be
 reproduced from the new representation? `UnlinkedIdentifier` and `WeblinkUrl`
 must not be newly exposed simply because they are available. Confirm that all
 fields needed for existing output are populated.
 
-### 5. How does a bridge hierarchy reproduce publication output?
+### 3. How does a bridge hierarchy reproduce publication output?
 
 For example, a publication currently shows a recognized university as its
 organization and a department as one of its units, using the existing
@@ -204,19 +208,17 @@ the university and department. Which bridge nodes correspond to that same
 existing organization and unit? How can the same author affiliations and
 organization/unit filters be preserved without exposing an extra level?
 
-If the new data cannot recover the existing IDs or relationships, what data
-must be supplied or corrected before rollout? Do not resolve the mismatch by
-changing the API representation.
+How can the existing IDs and relationships be derived from the new representation
+without changing the API output?
 
-### 6. How will the switch be verified and rolled back?
+### 4. How will the switch be verified and rolled back?
 
 For example, can the database team provide sanitized rows for the same dataset
 contributor and publication unit in both representations at the same time?
 Which environment has a representative SQL Server database for comparing the
 current indexed/API results with results produced from the new links?
 
-When will both representations be complete and kept in sync, who confirms
-discrepancies are resolved, and what is the rollback window? If validation
+What is the deployment sequence and rollback window? If validation
 fails after reindexing, can the previous application and indices be restored
 while the old data is still populated? Dropping old tables is outside this plan.
 
@@ -228,8 +230,7 @@ final mapping and cutover details.
 1. **Confirm data migration rules.** Obtain schema/data examples covering both
    organization types, parent relationships, sentinel values and simultaneously
    populated old/new representations. Resolve the decisions above, identify
-   affected reads, and document how existing outputs and internal error reporting
-   are preserved.
+   affected reads, and document how existing outputs are preserved.
 2. **Prepare the model and baseline.** Review any regenerated scaffold against
    the actual schema. Capture representative current API V1 output, export
    and search results, plus shared V2 dataset output, against data populated in
@@ -239,16 +240,15 @@ final mapping and cutover details.
    projection and resolution, publication lookup/hierarchy and infrastructure
    participant paths as applicable to read the new representation. Keep identity
    namespaces explicit; avoid duplicate indexing and preserve person/role
-   information. Do not silently fall back to legacy organization reads in a way
-   that hides missing or incorrect new data. Retain unrelated uses of the old
-   tables and review direct-FK/cache consumers for regressions.
+   information. Use the new representation for affected reads. Retain unrelated
+   uses of the old tables and review direct-FK/cache consumers for regressions.
 4. **Validate and deploy.** Run focused tests and a real SQL Server query check,
    then the relevant project/solution build and tests. While both representations
    are populated, compare representative indexed documents, API V1 responses,
    search filters and exports against the original baseline for equivalent data,
    and verify shared V2 dataset responses and search behavior. Confirm the
    affected reads actually use the new representation, then deploy and reindex.
-   Monitor discrepancies, missing links, counts, errors and indexing duration.
+   Monitor indexing counts, errors and duration.
    Leave old tables in place; their eventual removal is a separate task.
 
 Phases are sequential; phase 1 is a prerequisite for implementation.
@@ -262,11 +262,11 @@ where practical.
 
 1. **Dataset contribution resolution**, a parameterized set in the existing
    projection/repository tests: recognized bridge, identifierless bridge and
-   absent/sentinel bridge. Assert final
+   absent/sentinel bridge. Use `-1` for the unused organization reference in
+   each real bridge row. Assert final
    organization ID/names, person/role preservation, no empty phantom
-   organization and legacy-equivalent output. Include simultaneous old/new
-   values and a distinguishing mismatch or absent legacy link to prove the new
-   source is read, and a bridge-only contribution to catch the existing filter.
+   organization and legacy-equivalent output using consistent old/new values.
+   Verify that the query reads the bridge, so the existing filter is addressed.
 2. **Publication hierarchy**, a small repository/projection test covering a
    recognized main organization with a bridge-backed child corresponding to an
    existing unit, including the single-item indexing path and an absent parent.
@@ -284,8 +284,7 @@ where practical.
    Do not rely on production data or introduce a new test framework by default;
    if SQL Server is unavailable, record this as an explicit release blocker.
 
-If infrastructure participant contributions are confirmed to migrate, add
-one focused regression case for both infrastructure and service participant
+Add one focused regression case for both infrastructure and service participant
 paths, ideally parameterized/reusing fixtures. Add a focused V1 search/filter
 regression assertion for affected organization IDs or names and verify the shared
 V2 dataset path against its existing baseline; reuse existing mapping tests where
@@ -293,9 +292,7 @@ possible. Existing funding and infrastructure tests should continue to pass.
 
 ## Rollout, risks and acceptance
 
-- Verify new data is complete and consistent with the old representation before
-  switching readers. Keep both representations populated during validation and
-  rollback; surface discrepancies rather than masking them with legacy fallback.
+- Keep both representations populated during validation and rollback.
   Benchmark representative query size, cache memory and indexing duration;
   hierarchy joins must not multiply records.
 - Rebuild all affected Elasticsearch indices after database and indexer changes.
@@ -309,8 +306,7 @@ possible. Existing funding and infrastructure tests should continue to pass.
   match the pre-migration baseline, with no lost, added or duplicated
   contributors or newly exposed fields. Affected organization reads are verified
   to use the new representation while both are populated; shared V2 dataset
-  behavior and unrelated consumers remain unchanged. Absent links are handled
-  without changing public behavior and reported internally as appropriate;
-  focused tests, SQL Server validation, build and relevant regression tests pass;
+  behavior and unrelated consumers remain unchanged. Focused tests, SQL Server
+  validation, build and relevant regression tests pass;
   reindex and rollback procedures are verified. No old tables are dropped as
   part of this plan.
