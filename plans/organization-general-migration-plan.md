@@ -40,9 +40,8 @@ not appear in API responses until the affected indices have been rebuilt.
   parent, are non-nullable integers. A SQL Server check confirmed that `-1`
   marks an absent row. Each organization bridge row has exactly one real
   organization reference: either `DimOrganizationId` or
-  `DimIdentifierlessOrganizationId` is `-1`, but not both. Whether one
-  recognized organization can have several bridge rows remains open. All
-  roots use `ParentOrgGeneralId = -1`, and parent cycles do not exist.
+  `DimIdentifierlessOrganizationId` is `-1`, but not both. All roots use
+  `ParentOrgGeneralId = -1`, and parent cycles do not exist.
 - [`FactContribution`](../aspnetcore/src/DatabaseContext/Entities/FactContribution.cs)
   currently exposes all three links: recognized organization, legacy
   [`DimIdentifierlessDatum`](../aspnetcore/src/DatabaseContext/Entities/DimIdentifierlessDatum.cs),
@@ -61,8 +60,8 @@ not appear in API responses until the affected indices have been rebuilt.
 | Area | Current behavior and risk | Investigation / likely work |
 | --- | --- | --- |
 | Research datasets | [`ResearchDatasetProfile`](../aspnetcore/src/Repositories/Maps/ResearchDatasetProfile.cs) filters and projects contributions using legacy IDs. [`ResearchDatasetIndexRepository`](../aspnetcore/src/Repositories/ResearchDatasetIndexRepository.cs) picks direct recognized organization, then a recognized organization linked from legacy identifierless data, then the legacy name. A bridge-only contribution can be filtered out. | Map both new organization types to reproduce the current precedence and output for equivalent data, preserving person, role, IDs, language variants and empty/sentinel handling. Review [`ContributorHelper`](../aspnetcore/src/Service.Models/ResearchDataset/ContributorHelper.cs) if still needed. |
-| Publication organizations and authors | [`PublicationProfile`](../aspnetcore/src/Repositories/Maps/PublicationProfile.cs) projects `DimOrganizationId`, including contributions from organization parts of co-publications. [`PublicationIndexRepository`](../aspnetcore/src/Repositories/PublicationIndexRepository.cs) resolves these IDs through the cache and groups units by `ParentId`; some unit paths assume a parent exists. Bridge-only links or different hierarchy shapes can be missed or fail. | Map bridge identities and parent paths to the existing main organization, unit, author affiliation and co-publication outputs. Preserve recognized organization and unit identifiers and existing inclusion behavior; investigate missing parents and multiple levels without introducing new visible hierarchy. |
-| Organization lookup and hierarchy | [`OrganizationCacheRepository`](../aspnetcore/src/Repositories/OrganizationCacheRepository.cs) reads recognized organizations for the indexer cache; [`OrganizationProfile`](../aspnetcore/src/Repositories/Maps/OrganizationProfile.cs) derives `ParentId` from `DimOrganizationBroader`. [`Indexer`](../aspnetcore/src/Indexer/Indexer.cs) preloads this projection into a cache keyed by recognized organization ID. | Determine whether the legacy hierarchy remains valid and whether separate bridge-keyed lookup is needed. Avoid mixing bridge IDs and dimension IDs or silently collapsing distinct bridge rows. Check cache population and its consumers. |
+| Publication organizations and authors | [`PublicationProfile`](../aspnetcore/src/Repositories/Maps/PublicationProfile.cs) projects `DimOrganizationId`, including contributions from organization parts of co-publications. [`PublicationIndexRepository`](../aspnetcore/src/Repositories/PublicationIndexRepository.cs) resolves these IDs through the cache and groups units by `ParentId`; some unit paths assume a parent exists. Bridge-only links can be missed or fail. | Map bridge identities and parent paths to the existing organization, department, author affiliation and co-publication outputs. Preserve organization and unit identifiers and existing inclusion behavior. |
+| Organization lookup and hierarchy | [`OrganizationCacheRepository`](../aspnetcore/src/Repositories/OrganizationCacheRepository.cs) reads recognized organizations for the indexer cache; [`OrganizationProfile`](../aspnetcore/src/Repositories/Maps/OrganizationProfile.cs) derives `ParentId` from `DimOrganizationBroader`. [`Indexer`](../aspnetcore/src/Indexer/Indexer.cs) preloads this projection into a cache keyed by recognized organization ID. | Determine whether the legacy hierarchy remains valid and whether separate bridge-keyed lookup is needed. Avoid mixing bridge IDs and dimension IDs. Check cache population and its consumers. |
 | Infrastructure participants | [`InfrastructureProfile`](../aspnetcore/src/Repositories/Maps/InfrastructureProfile.cs) selects participant contributions only when `DimOrganizationId != -1`. [`InfrastructureServiceIndexRepository`](../aspnetcore/src/Repositories/InfrastructureServiceIndexRepository.cs) separately selects recognized IDs from contributions. [`InfrastructureIndexRepository`](../aspnetcore/src/Repositories/InfrastructureIndexRepository.cs) enriches organizations using the cache. | Update infrastructure and embedded infrastructure-on-service participant paths to use the bridge while preserving current inclusion and recognized PIDs. Do not newly expose identifierless participants. Leave the separate direct responsible-organization reference unchanged. |
 
 ### Conditional or downstream impact
@@ -153,8 +152,49 @@ bridge `100` describes the same contributor as the old links.
 Bridge links will be populated for every relevant dataset, publication and
 infrastructure contribution before the application switches.
 
-Database data may be assumed consistent; detecting or reporting data anomalies
-is outside this plan.
+Database data may be assumed consistent: the new representation provides
+exactly the same information as the old one, including which translations are
+present or missing. Preserve existing output for missing translations; detecting
+or reporting data anomalies is outside this plan.
+
+### Recognized organization bridge contexts
+
+Two `FactOrganizationGeneral` rows cannot reference the same `DimOrganization`
+with different parents or sources. For example, rows `100` and `200` cannot both
+reference `DimOrganization.Id = 10` with different parents or sources.
+
+### Hierarchy combinations and depth
+
+Either a parent or a child can be identifierless. There is no defined maximum
+hierarchy depth: most cases are expected to have two levels, with four or five
+possible in extreme cases. These estimates are not a limit to enforce.
+
+### Publication hierarchy
+
+For publication output, assume the existing two-level organization and
+department hierarchy. The new representation does not introduce additional
+levels for these publications; preserve the existing organization, unit and
+author affiliation output.
+
+### Identifierless organization names
+
+The new fields correspond to the legacy fields as follows:
+
+| `DimIdentifierlessDatum` | `DimIdentifierlessOrganization` |
+| --- | --- |
+| `ValueFi` | `NameFi` |
+| `ValueEn` | `NameEn` |
+| `ValueSv` | `NameSv` |
+| `ValueUnd` | `NameUnd` |
+
+The current dataset projection maps `ValueUnd` to `NameVariants`; preserve
+that API behavior using `NameUnd`.
+
+### Recognized organization fields
+
+A recognized bridge row references the same `DimOrganization` as before.
+Only the route to that object changes; continue using the same fields and
+mapping them as before.
 
 ### Other organization relationships
 
@@ -164,66 +204,15 @@ The current database model remains valid. Organization relationships outside
 migrated to the new organization bridge. Existing cache consumers must continue
 to work.
 
+### Transition verification
+
+A dedicated devel environment is available to test the transition without
+time pressure. Switchover timing is outside the scope of this plan.
+
 ## Decisions needed before implementation
 
-The examples below are hypothetical. These questions concern how to preserve
-the **existing** API output, not whether to change it. When an item is answered,
-move its decision and answer to the preceding section.
-
-### 1. Can a single organization have multiple bridge contexts?
-
-For example, suppose bridge rows `100` and `200` both point to
-`DimOrganization.Id = 10`, but have different parents or sources. Can this
-occur, and if so, which parent should a `FactContribution` referencing row
-`200` use? Can either parent or child be identifierless, and how many levels
-can occur?
-
-The current cache is keyed by `DimOrganization.Id`, so both rows would otherwise
-share key `10`. How can each bridge context be retained without collisions or
-duplicating a public organization? Which existing public organization or unit
-ID corresponds to each context?
-
-### 2. How do new fields reproduce existing names and identifiers?
-
-For example, a legacy identifierless dataset contributor may use
-`DimIdentifierlessDatum.ValueFi = "Example institute"` and
-`ValueUnd = "Example Institute"`; the current dataset projection maps these to
-`NameFi` and `NameVariants`, respectively. Which
-`DimIdentifierlessOrganization` fields contain those same values? For a
-recognized bridge row, which `DimOrganization` fields reproduce the current
-output? What if a translation is missing?
-
-Can the existing ID, name and name-variant search results and exports be
-reproduced from the new representation? `UnlinkedIdentifier` and `WeblinkUrl`
-must not be newly exposed simply because they are available. Confirm that all
-fields needed for existing output are populated.
-
-### 3. How does a bridge hierarchy reproduce publication output?
-
-For example, a publication currently shows a recognized university as its
-organization and a department as one of its units, using the existing
-organization and local unit IDs. Suppose the bridge instead represents
-university -> faculty -> department, or has an identifierless node between
-the university and department. Which bridge nodes correspond to that same
-existing organization and unit? How can the same author affiliations and
-organization/unit filters be preserved without exposing an extra level?
-
-How can the existing IDs and relationships be derived from the new representation
-without changing the API output?
-
-### 4. How will the switch be verified and rolled back?
-
-For example, can the database team provide sanitized rows for the same dataset
-contributor and publication unit in both representations at the same time?
-Which environment has a representative SQL Server database for comparing the
-current indexed/API results with results produced from the new links?
-
-What is the deployment sequence and rollback window? If validation
-fails after reindexing, can the previous application and indices be restored
-while the old data is still populated? Dropping old tables is outside this plan.
-
-Record answers and representative examples in this plan before selecting the
-final mapping and cutover details.
+No open items currently. Record any new questions here and move their answers
+to the preceding section when resolved.
 
 ## Implementation phases
 
@@ -234,7 +223,7 @@ final mapping and cutover details.
 2. **Prepare the model and baseline.** Review any regenerated scaffold against
    the actual schema. Capture representative current API V1 output, export
    and search results, plus shared V2 dataset output, against data populated in
-   both representations. Confirm the SQL Server validation environment and
+   both representations in devel. Confirm the SQL Server validation setup and
    current test baseline.
 3. **Switch affected reads.** Update dataset contribution
    projection and resolution, publication lookup/hierarchy and infrastructure
@@ -247,12 +236,11 @@ final mapping and cutover details.
    are populated, compare representative indexed documents, API V1 responses,
    search filters and exports against the original baseline for equivalent data,
    and verify shared V2 dataset responses and search behavior. Confirm the
-   affected reads actually use the new representation, then deploy and reindex.
-   Monitor indexing counts, errors and duration.
+   affected reads actually use the new representation in devel, then deploy and
+   reindex. Monitor indexing counts, errors and duration.
    Leave old tables in place; their eventual removal is a separate task.
 
 Phases are sequential; phase 1 is a prerequisite for implementation.
-Timing and ownership are to be agreed after schema and rollout details are known.
 
 ## Focused test proposal
 
