@@ -176,6 +176,18 @@ department hierarchy. The new representation does not introduce additional
 levels for these publications; preserve the existing organization, unit and
 author affiliation output.
 
+### Organization logic boundaries
+
+Keep bridge-specific queries, projections and output shaping in the repositories
+that own each indexing path. Dataset contributors, publication organizations and
+units, and infrastructure participants have different identity and inclusion
+rules, so a general organization service or bridge resolver is not planned.
+Extract a small shared helper only if implementation reveals substantial
+duplicated bridge-resolution or hierarchy logic; keep EF-translatable query
+logic in the owning projections. The duplicated infrastructure PID-enrichment
+method may be a candidate for a narrow helper, but it is separate from bridge
+resolution and is not required for this migration.
+
 ### Identifierless organization names
 
 The new fields correspond to the legacy fields as follows:
