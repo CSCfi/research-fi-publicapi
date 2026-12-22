@@ -218,8 +218,12 @@ to work.
 
 ### Transition verification
 
-A dedicated devel environment is available to test the transition without
-time pressure. Switchover timing is outside the scope of this plan.
+Testing is done with the local container-based system test described below,
+not with live or devel data. Its deterministic fixtures encode the confirmed
+database rules in this section, with both representations populated
+equivalently, and replace obtaining representative live rows. The devel
+environment is used for deployment and reindexing, not as the verification
+baseline. Switchover timing is outside the scope of this plan.
 
 ## Decisions needed before implementation
 
@@ -229,8 +233,8 @@ to the preceding section when resolved.
 ## Implementation phases
 ### Progress summary
 
-- [~] **1. Confirm data migration rules.** Schema and rule confirmation is largely
-  complete. The following parts are processed:
+- [x] **1. Confirm data migration rules.** Schema and rule confirmation is
+  complete:
   - [x] Reviewed the scaffolded bridge entities and foreign-key relationships.
   - [x] Confirmed `-1` sentinel behavior for organization and parent references.
   - [x] Confirmed recognized and identifierless bridge combinations and parent
@@ -241,48 +245,181 @@ to the preceding section when resolved.
     conditional cache/funding consumers and public API boundaries.
   - [x] Documented preservation rules for existing V1 output and shared V2
     dataset behavior.
-  - [ ] Obtain representative live, simultaneously populated old/new database
-    rows for both organization types and parent relationships. The examples in
-    this plan are illustrative and do not yet verify real migrated data.
+  - [x] Representative data is supplied by synthetic system-test fixtures
+    built from these rules, not by live rows (see
+    [Transition verification](#transition-verification)).
 - [~] **2. Prepare the model and baseline.** Partially prepared:
   - [x] Scaffolded `FactOrganizationGeneral`, `DimIdentifierlessOrganization`
     and `FactContribution.FactOrganizationGeneralId` entities are present.
-  - [ ] Review a regenerated scaffold against the actual deployed schema.
-  - [ ] Capture representative API V1, export, search and shared V2 dataset
-    baselines while both representations are populated.
-  - [ ] Confirm the SQL Server validation setup and current test baseline.
+  - [ ] Review a regenerated scaffold against the actual deployed schema. The
+    container schema is generated from the scaffold, so it must be current.
+  - [ ] Prove the local Docker and Podman system-test setup.
+  - [ ] Seed fixtures covering both organization types, parent relationships,
+    sentinels and equivalent old/new representations, then capture the
+    legacy API V1, export, search and shared V2 dataset baseline before
+    switching organization reads.
 - [ ] **3. Switch affected reads.** Not started. Repository searches confirm that
   dataset, publication and infrastructure paths still use legacy organization
   IDs or old identifierless data; no production repository currently consumes
   `FactOrganizationGeneral` for these reads.
 - [ ] **4. Validate and deploy.** Not started.
 
-1. **Confirm data migration rules.** Obtain representative live schema/data
-   examples covering both organization types, parent relationships, sentinel
-   values and simultaneously populated old/new representations. Resolve the
-   decisions above, identify affected reads, and document how existing outputs
-   are preserved.
+1. **Confirm data migration rules.** Resolve the decisions above, identify
+   affected reads, and document how existing outputs are preserved. These
+   rules define the synthetic system-test fixtures.
 2. **Prepare the model and baseline.** Review any regenerated scaffold against
-   the actual schema. Capture representative current API V1 output, export
-   and search results, plus shared V2 dataset output, against data populated in
-   both representations in devel. Confirm the SQL Server validation setup and
-   current test baseline.
+   the actual schema. Complete the container feasibility spike below, seed
+   fixtures populated in both representations, and capture current API V1
+   output, export and search results, plus shared V2 dataset output, before
+   changing the reads.
 3. **Switch affected reads.** Update dataset contribution
    projection and resolution, publication lookup/hierarchy and infrastructure
    participant paths as applicable to read the new representation. Keep identity
    namespaces explicit; avoid duplicate indexing and preserve person/role
    information. Use the new representation for affected reads. Retain unrelated
    uses of the old tables and review direct-FK/cache consumers for regressions.
-4. **Validate and deploy.** Run focused tests and a real SQL Server query check,
-   then the relevant project/solution build and tests. While both representations
-   are populated, compare representative indexed documents, API V1 responses,
-   search filters and exports against the original baseline for equivalent data,
-   and verify shared V2 dataset responses and search behavior. Confirm the
-   affected reads actually use the new representation in devel, then deploy and
-   reindex. Monitor indexing counts, errors and duration.
+4. **Validate and deploy.** Run focused tests, the container system test and
+   the relevant project/solution build and tests. In the system test, compare
+   indexed documents, API V1 responses, search filters and exports against the
+   legacy baseline, verify shared V2 dataset responses and search behavior, and
+   confirm the affected reads use the new representation. Then deploy and
+   reindex in devel and production, monitoring indexing counts, errors and
+   duration.
    Leave old tables in place; their eventual removal is a separate task.
 
 Phases are sequential; phase 1 is a prerequisite for implementation.
+
+## Local system test with Docker or Podman
+
+**Feasibility:** no database dump is needed. The SQL Server provider can
+generate tables, indexes and foreign keys from the scaffolded
+[`ApiDbContext`](../aspnetcore/src/DatabaseContext/ApiDbContext.cs). It cannot
+reconstruct database behavior that is not represented in the model. Start
+with `Database.EnsureCreatedAsync()` in a new disposable database; use
+`Database.GenerateCreateScript()` to inspect the generated DDL if setup fails.
+Add only test-owned SQL required by an exercised path (for example, inserts
+for keyless tables that cannot be tracked by EF). Keep foreign keys enabled,
+do not modify the scaffold, and do not treat this database as a production
+schema replica.
+
+Keep the setup in a dedicated `aspnetcore/test/SystemTests/` project, separate
+from the production containers under `aspnetcore/openshift/`:
+
+```text
+aspnetcore/test/SystemTests/
+├── SystemTests.csproj
+├── compose/
+│   ├── compose.yaml
+│   └── .env.example
+├── Fixtures/
+├── Baselines/
+└── README.md
+```
+
+Keep the project opt-in so ordinary test runs do not require a container
+runtime. Use fully qualified, pinned official SQL Server and Elasticsearch
+image references directly from Compose to avoid registry resolution differences;
+add a Dockerfile only if a tested image customization becomes necessary.
+Ignore the project-local `compose/.env` file and supply local credentials at
+runtime; commit placeholders only in `.env.example`. The README should give
+one repeatable setup, run, comparison and teardown entry point. If Compose
+later becomes a general local-development dependency, reconsider moving it
+to `aspnetcore/compose/` rather than coupling that broader use to the test
+project.
+
+Use a single `compose.yaml` with both `docker compose` and `podman compose`.
+Podman delegates Compose commands to an external provider, so document which
+provider and version were verified and how to select it if multiple providers
+are installed. Let the test entry point select the runtime explicitly. Use
+project-scoped named volumes and loopback-only published ports; avoid
+privileged containers, mounting the runtime socket, and provider-specific
+flags. Use the same host-side SQL and Elasticsearch readiness checks for both
+runtimes instead of relying on Compose-specific wait behavior. Document
+rootless Podman and Podman Machine prerequisites, including where to check
+Elasticsearch host settings when the containers run in a VM.
+
+### Phase 2a: Prove one path before expanding
+
+1. Add the opt-in Compose setup for SQL Server and Elasticsearch;
+   run .NET on the host. Pin versions verified against the deployed SQL
+   Server and the [NEST client](../aspnetcore/src/ElasticService/ElasticService.csproj)
+   rather than using `latest`. Wait for a SQL query and for Elasticsearch to
+   become ready, with bounded timeouts. Use a unique Compose project and
+   database per run, loopback-only ports, and an untracked local SQL password
+   supplied at runtime. Reject non-test targets before schema or index work.
+   Verify SQL Server on the developers' CPU architecture first: official
+   SQL Server Linux containers target x86-64; Apple Silicon emulation may
+   be unreliable and is not supported by Microsoft. If it cannot run
+   reliably, use an x86-64 runner for the same setup, not SQLite.
+2. Seed one dataset with a small deterministic fixture: recognized and
+   identifierless contributions and a no-organization case. Use fixed IDs,
+   timestamps and translations, realistic dimension and relationship rows,
+   and the required `-1` sentinel rows. Seed principal rows before dependents;
+   for roots, insert a valid `-1` parent row before real bridge rows rather
+   than building an EF navigation cycle. Where the scaffold generates an
+   identity key, set explicit fixture keys with targeted
+   `IDENTITY_INSERT` SQL if needed. Keep both organization representations
+   equivalent and ensure the fixture passes the real repository filters.
+3. Run the production [`Indexer`](../aspnetcore/src/Indexer/Indexer.cs) and
+   assert that the expected alias and exact documents exist, then explicitly
+   refresh the index before reading it. Keep `dataset` and `publication` in
+   the applicable test index names: the indexer currently uses those names to
+   select its chunked path. Keep application errors and bulk failures visible
+   and fail the run on them; a successful process exit does not prove that
+   indexing succeeded. Query the actual Interface over HTTP using the
+   `WebApplicationFactory` pattern and test-only authentication, with the
+   Elasticsearch URL and aliases scoped to the test host. Do not require
+   Keycloak or change production authorization.
+
+**Spike acceptance:** run the same fixture and assertions from a clean start
+on Docker Compose and rootless Podman Compose on a supported architecture.
+Both runs must produce the same expected nonempty dataset index and V1/V2
+responses and tear down only their own services and data. Verify that a
+missing expected document or indexing error fails the run. Document the
+tested runtime and provider versions; treat any untested combination as
+unverified.
+
+### Phase 2b: Capture a reusable baseline before switching reads
+
+- Make the fixture the representative data set for the confirmed rules:
+  recognized and identifierless bridge rows, each with the other reference
+  set to `-1`; roots using parent `-1`; recognized and identifierless parents
+  and children; at least one hierarchy deeper than two levels where an
+  affected path reads parents; contributions without an organization; and
+  equivalent old/new links and translations. Do not encode a maximum depth.
+- Extend the fixture to cover a publication organization and department,
+  author affiliation, and co-publications if affected; add infrastructure
+  and embedded service participants, including identifierless exclusion.
+  Add a representative funding record if recognized-cache behavior changes.
+  Include missing translations/name variants and an unaffected record for
+  filter or paging checks where useful. Use a few intentional records, not
+  bulk random data.
+- Capture indexed `_source` documents keyed by stable application ID, plus
+  actual API V1/V2 JSON for representative reads, organization filters and
+  exports. Record the legacy commit and fixture version. Compare exact ID
+  sets, counts, fields and null versus missing versus empty values; preserve
+  observable array and page order. Ignore only identified volatile metadata
+  (such as Elasticsearch timing), not contributor or organization fields.
+  Store small, reviewed synthetic expectations for ongoing regression tests;
+  never regenerate the expected output from the candidate automatically.
+- To compare side-by-side runs, run the pre-switch commit and candidate in separate
+  checkouts against the same seeded database, with isolated index aliases
+  and matching API configuration for each. The indexer switches aliases and
+  can delete the previous backing index, so do not reuse aliases across
+  revisions. Also assert bridge use independently via captured SQL for the
+  affected queries or a focused fixture that can only resolve through the
+  bridge. Identical output from dual-populated data does not prove the
+  candidate switched reads.
+- Document one repeatable entry point for setup, comparison and teardown.
+  Keep the system test opt-in for local and agent use; add a separate CI
+  job only after it is reliable on a supported runner. The same setup can
+  leave containers running for interactive development when explicitly
+  requested; ordinary runs clean up only their own project and volumes.
+
+**Migration gate:** the candidate matches the synthetic legacy baseline and
+proves bridge use. This is the verification gate for rollout. The fixture
+assumes the confirmed data rules hold; it does not measure production query
+performance or indexing throughput, which are monitored during reindexing.
 
 ## Focused test proposal
 
@@ -303,13 +440,10 @@ where practical.
    Compare legacy and bridge-backed main/unit and author output, including
    identifiers and inclusion, with no crash or unintended duplicates. Add
    co-publication coverage only if its contribution handling changes.
-3. **Relational smoke test**, against a disposable or explicitly provisioned
-   SQL Server test database with minimal representative bridge fixtures. Exercise
-   the actual `ProjectTo`/repository query and post-processing for recognized
-   and identifierless dataset contributions, including a parent if used;
-   compare resulting public V1 output with the equivalent legacy baseline,
-   while both representations are populated. Also verify the actual query uses
-   the bridge rather than succeeding through legacy data. In-memory
+3. **Relational coverage** from the local system test above. Exercise the
+   actual `ProjectTo`/repository query and post-processing for recognized and
+   identifierless dataset contributions, including a parent if used. Verify
+   bridge use as well as output parity. In-memory
    `AsQueryable()` tests cannot verify SQL Server translation or sentinel joins.
    Do not rely on production data or introduce a new test framework by default;
    if SQL Server is unavailable, record this as an explicit release blocker.
@@ -322,9 +456,9 @@ possible. Existing funding and infrastructure tests should continue to pass.
 
 ## Rollout, risks and acceptance
 
-- Keep both representations populated during validation and rollback.
-  Benchmark representative query size, cache memory and indexing duration;
-  hierarchy joins must not multiply records.
+- Keep both representations populated until rollout and rollback are complete.
+  Verify in the system test that hierarchy joins do not multiply records;
+  monitor query size, cache memory and indexing duration during reindexing.
 - Rebuild all affected Elasticsearch indices after database and indexer changes.
   Validate counts and representative documents and filters before exposing the
   result. Index switching can remove old indices; arrange an independently
@@ -334,9 +468,10 @@ possible. Existing funding and infrastructure tests should continue to pass.
 - **Acceptance:** for equivalent data, API V1 responses, identifiers, null/empty
   values, hierarchy, search/filter results, ordering, pagination and exports
   match the pre-migration baseline, with no lost, added or duplicated
-  contributors or newly exposed fields. Affected organization reads are verified
-  to use the new representation while both are populated; shared V2 dataset
-  behavior and unrelated consumers remain unchanged. Focused tests, SQL Server
-  validation, build and relevant regression tests pass;
+  contributors or newly exposed fields. The container system test verifies that
+  affected organization reads use the new representation while both are
+  populated; shared V2 dataset behavior and unrelated consumers remain
+  unchanged. Focused tests, the container system test, build and relevant
+  regression tests pass;
   reindex and rollback procedures are verified. No old tables are dropped as
   part of this plan.
