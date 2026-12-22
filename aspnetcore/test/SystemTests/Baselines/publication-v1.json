@@ -1,0 +1,131 @@
+[
+  {
+    "id": "synthetic-publication-1",
+    "name": "Preflight publication",
+    "authorsText": "Synthetic Person",
+    "organizations": [],
+    "authors": [],
+    "type": {},
+    "thesisType": {},
+    "issn": [],
+    "isbn": [],
+    "openAccess": {},
+    "publisherOpenAccess": {},
+    "parentPublication": {},
+    "jufoClass": {},
+    "jufoClassRecorded": {},
+    "selfArchived": [],
+    "preprint": [],
+    "fieldsOfScience": [],
+    "fieldsOfArt": [],
+    "internationalPublication": false,
+    "country": {},
+    "language": {},
+    "status": {},
+    "artPublicationTypeCategory": [],
+    "reportSwitch": {},
+    "artPublicationType": {},
+    "audioVisualApplicationType": {},
+    "orgPublicationIDs": [],
+    "organizationPartsOfCoPublication": [],
+    "researchfiUrl": {
+      "fi": "https://tiedejatutkimus.fi/fi/results/publication/synthetic-publication-1",
+      "sv": "https://forskning.fi/sv/results/publication/synthetic-publication-1",
+      "en": "https://research.fi/en/results/publication/synthetic-publication-1"
+    }
+  },
+  {
+    "id": "synthetic-publication-2",
+    "name": "Preflight publication",
+    "authorsText": "Synthetic Person",
+    "organizations": [
+      {
+        "id": "ORG-101",
+        "nameFi": "Testiyliopisto",
+        "nameSv": "Testuniversitet",
+        "nameEn": "Test University",
+        "units": [
+          {
+            "id": "UNIT-102",
+            "nameFi": "Testiyksikko",
+            "nameSv": "Testenhet",
+            "nameEn": "Test Unit"
+          }
+        ]
+      }
+    ],
+    "authors": [
+      {
+        "firstNames": "Synthetic",
+        "lastName": "Person",
+        "artPublicationRole": {
+          "code": "creator",
+          "nameFi": "Tekija",
+          "nameEn": "Creator"
+        },
+        "organizations": [
+          {
+            "id": "ORG-101",
+            "unitIds": [
+              "UNIT-102"
+            ]
+          }
+        ]
+      },
+      {
+        "firstNames": "Synthetic",
+        "lastName": "Coauthor",
+        "artPublicationRole": {
+          "code": "creator",
+          "nameFi": "Tekija",
+          "nameEn": "Creator"
+        },
+        "organizations": [
+          {
+            "id": "ORG-101",
+            "unitIds": [
+              "UNIT-102"
+            ]
+          }
+        ]
+      }
+    ],
+    "type": {},
+    "thesisType": {},
+    "issn": [],
+    "isbn": [],
+    "openAccess": {},
+    "publisherOpenAccess": {},
+    "parentPublication": {},
+    "jufoClass": {},
+    "jufoClassRecorded": {},
+    "selfArchived": [],
+    "preprint": [],
+    "fieldsOfScience": [],
+    "fieldsOfArt": [],
+    "internationalPublication": false,
+    "country": {},
+    "language": {},
+    "status": {},
+    "artPublicationTypeCategory": [],
+    "reportSwitch": {},
+    "artPublicationType": {},
+    "audioVisualApplicationType": {},
+    "orgPublicationIDs": [
+      "synthetic-publication-3"
+    ],
+    "organizationPartsOfCoPublication": [
+      {
+        "id": "synthetic-publication-3",
+        "organization": {
+          "id": "ORG-101"
+        }
+      }
+    ],
+    "researchfiUrl": {
+      "fi": "https://tiedejatutkimus.fi/fi/results/publication/synthetic-publication-2",
+      "sv": "https://forskning.fi/sv/results/publication/synthetic-publication-2",
+      "en": "https://research.fi/en/results/publication/synthetic-publication-2"
+    }
+  }
+]

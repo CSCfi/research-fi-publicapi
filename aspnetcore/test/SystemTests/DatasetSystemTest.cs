@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Globalization;
 using System.Security.Claims;
 using System.Text.Encodings.Web;
 using System.Text.Json;
@@ -18,6 +19,9 @@ using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using Xunit;
 using Xunit.Abstractions;
+using InfrastructureModel = CSC.PublicApi.Service.Models.Infrastructure.Infrastructure;
+using InfrastructureServiceModel = CSC.PublicApi.Service.Models.Infrastructure.Service;
+using PublicationModel = CSC.PublicApi.Service.Models.Publication.Publication;
 
 namespace CSC.PublicApi.SystemTests;
 
@@ -38,7 +42,9 @@ public sealed class DatasetSystemTest(ITestOutputHelper output)
         {
             var connectionString = await stack.StartAsync();
             await DatasetFixture.SeedAsync(connectionString);
-            await RunIndexerAsync(stack, connectionString);
+            await AssertBridgeOnlyContributionsAsync(connectionString);
+            var indexAliases = CreateIndexAliases(stack);
+            await RunIndexerAsync(stack, connectionString, indexAliases);
 
             using var elastic = new HttpClient(new SocketsHttpHandler { UseProxy = false, AllowAutoRedirect = false })
             {
@@ -57,7 +63,14 @@ public sealed class DatasetSystemTest(ITestOutputHelper output)
             Assert.Equal("synthetic-dataset", hit!["_id"]!.GetValue<string>());
             AssertBaseline("dataset-source", hit["_source"]!);
 
-            using var factory = new DatasetApiFactory(stack.Elastic, stack.Alias);
+            await AssertIndexSourceBaselineAsync(elastic, indexAliases[typeof(PublicationModel).FullName!],
+                "publication-source", 3);
+            await AssertIndexSourceBaselineAsync(elastic, indexAliases[typeof(InfrastructureModel).FullName!],
+                "infrastructure-source", 1);
+            await AssertIndexSourceBaselineAsync(elastic, indexAliases[typeof(InfrastructureServiceModel).FullName!],
+                "service-source", 1);
+
+            using var factory = new DatasetApiFactory(stack.Elastic, indexAliases);
             using var client = factory.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false });
             AssertBaseline("dataset-v1", await ReadJsonAsync(client, "/v1/research-datasets"));
             AssertBaseline("dataset-v2", await ReadJsonAsync(client, "/v2/research-datasets"));
@@ -65,6 +78,22 @@ public sealed class DatasetSystemTest(ITestOutputHelper output)
             AssertBaseline("dataset-v1", await ReadJsonAsync(client, "/v1/research-datasets?organizationName=Testilaboratorio"));
             Assert.Empty((await ReadJsonAsync(client, "/v1/research-datasets?organizationId=999")).AsArray());
             AssertBaseline("dataset-v1", await ReadJsonAsync(client, "/v1/research-datasets-export"));
+            AssertBaseline("publication-v1", await ReadJsonAsync(client, "/v1/publications"));
+            AssertBaseline("infrastructure-v1", await ReadJsonAsync(client, "/v1/infrastructures"));
+            AssertBaseline("service-v1", await ReadJsonAsync(client, "/v1/infrastructures/services"));
+            AssertBaseline("publication-export-v1", await ReadJsonAsync(client, "/v1/publications-export"));
+            AssertBaseline("infrastructure-export-v1", await ReadJsonAsync(client, "/v1/infrastructures-export"));
+
+            var organizationFilteredPublications = await ReadJsonAsync(client, "/v1/publications?organizationId=ORG-101");
+            Assert.Collection(organizationFilteredPublications.AsArray(), publication =>
+                Assert.Equal("synthetic-publication-2", publication!["id"]!.GetValue<string>()));
+            var unitFilteredPublications = await ReadJsonAsync(client, "/v1/publications?organizationUnitId=UNIT-102");
+            Assert.Collection(unitFilteredPublications.AsArray(), publication =>
+                Assert.Equal("synthetic-publication-2", publication!["id"]!.GetValue<string>()));
+            Assert.Empty((await ReadJsonAsync(client, "/v1/publications?organizationUnitId=UNIT-999")).AsArray());
+
+            var acronymFilteredInfrastructures = await ReadJsonAsync(client, "/v1/infrastructures?infraAcronym=STI");
+            Assert.Equal("STI", Assert.Single(acronymFilteredInfrastructures.AsArray())!["infraAcronym"]!.GetValue<string>());
         }
         catch (Exception ex)
         {
@@ -88,7 +117,80 @@ public sealed class DatasetSystemTest(ITestOutputHelper output)
         }
     }
 
-    private async Task RunIndexerAsync(LocalStack stack, string connectionString)
+    private static async Task AssertBridgeOnlyContributionsAsync(string connectionString)
+    {
+        var (sql, rows) = await DatasetFixture.ResolveBridgeOnlyContributionsAsync(connectionString);
+        Assert.Contains("fact_organization_general", sql, StringComparison.OrdinalIgnoreCase);
+        Assert.Collection(rows,
+            row =>
+            {
+                Assert.Equal(301, row.BridgeId);
+                Assert.Equal(-1, row.ParentBridgeId);
+                Assert.Equal("ORG-101", row.RecognizedId);
+                Assert.Null(row.IdentifierlessName);
+                Assert.Null(row.ParentRecognizedId);
+                Assert.Null(row.ParentIdentifierlessName);
+            },
+            row =>
+            {
+                Assert.Equal(302, row.BridgeId);
+                Assert.Equal(301, row.ParentBridgeId);
+                Assert.Equal("ORG-102", row.RecognizedId);
+                Assert.Null(row.IdentifierlessName);
+                Assert.Equal("ORG-101", row.ParentRecognizedId);
+                Assert.Null(row.ParentIdentifierlessName);
+            },
+            row =>
+            {
+                Assert.Equal(304, row.BridgeId);
+                Assert.Equal(303, row.ParentBridgeId);
+                Assert.Null(row.RecognizedId);
+                Assert.Equal("Test Identifierless Unit", row.IdentifierlessName);
+                Assert.Null(row.ParentRecognizedId);
+                Assert.Equal("Test Laboratory", row.ParentIdentifierlessName);
+            });
+    }
+
+    private static Dictionary<string, string> CreateIndexAliases(LocalStack stack) => new()
+    {
+        [typeof(ResearchDataset).FullName!] = stack.Alias,
+        [typeof(PublicationModel).FullName!] = $"{stack.Project}-publication",
+        [typeof(InfrastructureModel).FullName!] = $"{stack.Project}-infrastructure",
+        [typeof(InfrastructureServiceModel).FullName!] = $"{stack.Project}-service"
+    };
+
+    private async Task AssertIndexSourceBaselineAsync(HttpClient elastic, string alias, string baseline, int count)
+    {
+        using var refresh = await elastic.PostAsync($"{alias}/_refresh", null);
+        refresh.EnsureSuccessStatusCode();
+        var hits = (await ReadJsonAsync(elastic, $"{alias}/_search?size=100&track_total_hits=true"))["hits"]!;
+        Assert.Equal(count, hits["total"]!["value"]!.GetValue<int>());
+
+        var actualDocuments = hits["hits"]!.AsArray()
+            .ToDictionary(hit => GetStableDocumentId(hit!["_source"]!), hit => hit!["_source"]!.DeepClone());
+        var expectedDocuments = JsonNode.Parse(File.ReadAllText(
+            Path.Combine(AppContext.BaseDirectory, "Baselines", baseline + ".json")))!.AsObject();
+        Assert.Equal(expectedDocuments.Select(document => document.Key).OrderBy(key => key),
+            actualDocuments.Keys.OrderBy(key => key));
+        foreach (var expected in expectedDocuments)
+            Assert.True(JsonNode.DeepEquals(expected.Value, actualDocuments[expected.Key]),
+                $"Baseline {baseline} differs for document {expected.Key}.\nExpected: {expected.Value}\nActual: {actualDocuments[expected.Key]}");
+    }
+
+    private static string GetStableDocumentId(JsonNode source)
+    {
+        if (source["Id"] is JsonValue id &&
+            id.TryGetValue<string>(out var applicationId) &&
+            !string.IsNullOrWhiteSpace(applicationId))
+            return applicationId;
+
+        if (source["ExportSortId"] is JsonValue exportSortId && exportSortId.TryGetValue<int>(out var sortId))
+            return sortId.ToString(CultureInfo.InvariantCulture);
+
+        throw new InvalidOperationException("Indexed document has no stable application ID.");
+    }
+
+    private async Task RunIndexerAsync(LocalStack stack, string connectionString, IReadOnlyDictionary<string, string> aliases)
     {
         var indexerPath = (await File.ReadAllTextAsync(Path.Combine(AppContext.BaseDirectory, "indexer-path.txt"))).Trim();
         var scratch = Directory.CreateTempSubdirectory("publicapi-system-test-");
@@ -116,7 +218,8 @@ public sealed class DatasetSystemTest(ITestOutputHelper output)
             command.Environment["DOTNET_ENVIRONMENT"] = "SystemTest";
             command.Environment["dbconnectionstring"] = connectionString;
             command.Environment["ElasticSearch__Url"] = stack.Elastic.AbsoluteUri;
-            command.Environment[$"IndexNames__{typeof(ResearchDataset).FullName}"] = stack.Alias;
+            foreach (var (typeName, alias) in aliases)
+                command.Environment[$"IndexNames__{typeName}"] = alias;
             command.ArgumentList.Add(indexerPath);
             await LocalStack.RunAsync(command, TimeSpan.FromMinutes(3), output,
                 redact: new SqlConnectionStringBuilder(connectionString).Password, rejectErrors: true);
@@ -144,20 +247,26 @@ public sealed class DatasetSystemTest(ITestOutputHelper output)
         Assert.True(JsonNode.DeepEquals(expected, actual), $"Baseline {name} differs.\nExpected: {expected}\nActual: {actual}");
     }
 
-    private sealed class DatasetApiFactory(Uri elastic, string alias) : WebApplicationFactory<Program>
+    private sealed class DatasetApiFactory : WebApplicationFactory<Program>
     {
-        private readonly Dictionary<string, string?> _settings = new()
+        private readonly Dictionary<string, string?> _settings;
+
+        public DatasetApiFactory(Uri elastic, IReadOnlyDictionary<string, string> aliases)
         {
-            ["ElasticSearch:Url"] = elastic.AbsoluteUri,
-            ["ElasticSearch:Username"] = "",
-            ["ElasticSearch:Password"] = "",
-            [$"IndexNames:{typeof(ResearchDataset).FullName}"] = alias,
-            ["Keycloak:authority"] = "http://127.0.0.1",
-            ["Keycloak:metadataaddress"] = "http://127.0.0.1/.well-known/openid-configuration",
-            ["Keycloak:audience"] = "system-test",
-            ["Keycloak:requirehttpsmetadata"] = "false",
-            ["Serilog:WriteTo:HttpSink:Name"] = "Console"
-        };
+            _settings = new Dictionary<string, string?>
+            {
+                ["ElasticSearch:Url"] = elastic.AbsoluteUri,
+                ["ElasticSearch:Username"] = "",
+                ["ElasticSearch:Password"] = "",
+                ["Keycloak:authority"] = "http://127.0.0.1",
+                ["Keycloak:metadataaddress"] = "http://127.0.0.1/.well-known/openid-configuration",
+                ["Keycloak:audience"] = "system-test",
+                ["Keycloak:requirehttpsmetadata"] = "false",
+                ["Serilog:WriteTo:HttpSink:Name"] = "Console"
+            };
+            foreach (var (typeName, alias) in aliases)
+                _settings[$"IndexNames:{typeName}"] = alias;
+        }
 
         protected override IHost CreateHost(IHostBuilder builder)
         {
@@ -191,7 +300,11 @@ public sealed class DatasetSystemTest(ITestOutputHelper output)
         protected override Task<AuthenticateResult> HandleAuthenticateAsync()
         {
             var identity = new ClaimsIdentity(
-                [new Claim(ClaimTypes.Role, ApiPolicies.PolicyRoleMap[ApiPolicies.ResearchDataset.Read])], SchemeName);
+                [
+                    new Claim(ClaimTypes.Role, ApiPolicies.PolicyRoleMap[ApiPolicies.ResearchDataset.Read]),
+                    new Claim(ClaimTypes.Role, ApiPolicies.PolicyRoleMap[ApiPolicies.Publication.Read]),
+                    new Claim(ClaimTypes.Role, ApiPolicies.PolicyRoleMap[ApiPolicies.Infrastructure.Read])
+                ], SchemeName);
             return Task.FromResult(AuthenticateResult.Success(new AuthenticationTicket(new ClaimsPrincipal(identity), SchemeName)));
         }
     }

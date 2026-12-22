@@ -1,0 +1,42 @@
+{
+  "1001": {
+    "ExportSortId": 1001,
+    "InfraAcronym": "STI",
+    "InfraName": [
+      {
+        "TextContent": "Synthetic infrastructure",
+        "TextLanguage": "en"
+      }
+    ],
+    "InfraResponsibleOrganization": {
+      "OrganizationName": {
+        "Fi": "Testiyliopisto",
+        "Sv": "Testuniversitet",
+        "En": "Test University"
+      },
+      "OrganizationIdentifier": []
+    },
+    "InfraServices": [
+      {
+        "ServiceName": [
+          {
+            "TextContent": "Synthetic service",
+            "TextLanguage": "en"
+          }
+        ],
+        "ServiceObtain": []
+      }
+    ],
+    "InternationalInfraRelationsHelper": [],
+    "InfraParticipatingOrganizations": [
+      {
+        "OrganizationName": {
+          "Fi": "Testiyliopisto",
+          "Sv": "Testuniversitet",
+          "En": "Test University"
+        },
+        "OrganizationIdentifier": []
+      }
+    ]
+  }
+}
