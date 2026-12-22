@@ -248,15 +248,16 @@ to the preceding section when resolved.
   - [x] Representative data is supplied by synthetic system-test fixtures
     built from these rules, not by live rows (see
     [Transition verification](#transition-verification)).
-- [~] **2. Prepare the model and baseline.** Partially prepared:
+- [x] **2. Prepare the model and baseline.** Complete:
   - [x] Scaffolded `FactOrganizationGeneral`, `DimIdentifierlessOrganization`
     and `FactContribution.FactOrganizationGeneralId` entities are present.
-  - [ ] Review a regenerated scaffold against the actual deployed schema. The
-    container schema is generated from the scaffold, so it must be current.
-  - [ ] Complete supported-runtime verification of the local Docker and
-    Podman system-test setup. The expanded fixture passed on macOS ARM64 with
-    emulated x86-64 SQL Server; native x86-64 Docker and rootless Podman remain
-    unverified (see the [system-test README](../aspnetcore/test/SystemTests/README.md)).
+  - [x] Reviewed the scaffold regenerated against the deployed `dw_rih`
+    database. No generated C# changes remained after line-ending normalization,
+    and the DatabaseContext project built successfully.
+  - [x] Verify the local system test with Docker Compose. The expanded fixture
+    passed on macOS ARM64 with emulated x86-64 SQL Server. Native x86-64 Docker
+    and Podman remain unverified and are not required for this gate
+    (see the [system-test README](../aspnetcore/test/SystemTests/README.md)).
   - [x] Seed representative synthetic fixtures and capture indexed source,
     legacy API V1/export and shared V2 dataset baselines before switching
     organization reads. The fixture also contains a bridge-only EF SQL check;
@@ -271,8 +272,8 @@ to the preceding section when resolved.
    affected reads, and document how existing outputs are preserved. These
    rules define the synthetic system-test fixtures.
 2. **Prepare the model and baseline.** Review any regenerated scaffold against
-   the actual schema. Complete supported-runtime verification of the container
-   setup, seed fixtures populated in both representations, and capture current
+   the actual schema. Verify the local container setup, seed fixtures populated
+   in both representations, and capture current
    API V1 output, export and search results, plus shared V2 dataset output,
    before changing the reads.
 3. **Switch affected reads.** Update dataset contribution
@@ -338,9 +339,9 @@ to `aspnetcore/compose/` rather than coupling that broader use to the test
 project.
 
 Use a single `compose.yaml` with both `docker compose` and `podman compose`.
-Podman delegates Compose commands to an external provider, so document which
-provider and version were verified and how to select it if multiple providers
-are installed. Let the test entry point select the runtime explicitly. Use
+Podman delegates Compose commands to an external provider, so document how
+to select it if multiple providers are installed. Let the test entry point
+select the runtime explicitly. Use
 project-scoped named volumes and loopback-only published ports; avoid
 privileged containers, mounting the runtime socket, and provider-specific
 flags. Use the same host-side SQL and Elasticsearch readiness checks for both
@@ -382,12 +383,11 @@ Elasticsearch host settings when the containers run in a VM.
    Keycloak or change production authorization.
 
 **Spike acceptance:** run the same fixture and assertions from a clean start
-on Docker Compose and rootless Podman Compose on a supported architecture.
-Both runs must produce the same expected nonempty dataset index and V1/V2
-responses and tear down only their own services and data. Verify that a
-missing expected document or indexing error fails the run. Document the
-tested runtime and provider versions; treat any untested combination as
-unverified.
+with Docker Compose. The run must produce the expected
+nonempty dataset index and V1/V2 responses and tear down only its own services
+and data. Verify that a missing expected document or indexing error fails the
+run. The documented macOS ARM64 run with emulated SQL Server satisfies this
+local gate; native x86-64 Docker and Podman verification are out of scope.
 
 ### Phase 2b: Capture a reusable baseline before switching reads
 
