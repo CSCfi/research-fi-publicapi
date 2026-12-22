@@ -272,10 +272,10 @@ to the preceding section when resolved.
   organization relationships remain unchanged. The focused mapper/repository
   tests, full solution tests, and opt-in SQL Server/Elasticsearch system test
   pass; the system test confirms the captured legacy baselines and bridge use.
-- [ ] **4. Validate and deploy.** Local validation is complete. Before rollout,
-  still run the planned pre-switch/candidate side-by-side comparison against the
-  same seeded database with isolated aliases, then deploy and reindex through
-  devel and production with the documented monitoring and rollback safeguards.
+- [ ] **4. Validate and deploy.** Local validation, including the pre-switch
+  and candidate side-by-side comparison, is complete. Deploy and reindex
+  through devel and production with the documented monitoring and rollback
+  safeguards.
 
 1. **Confirm data migration rules.** Resolve the decisions above, identify
    affected reads, and document how existing outputs are preserved. These
@@ -429,14 +429,15 @@ local gate; native x86-64 Docker and Podman verification are out of scope.
   all `-1`; assert generated SQL references `fact_organization_general` and
   the recognized and identifierless child identities resolve as expected.
   This is fixture-level evidence only, not proof of production bridge use.
-- [ ] After switching production reads, compare side-by-side runs by running
-  the pre-switch commit and candidate in separate
-  checkouts against the same seeded database, with isolated index aliases
-  and matching API configuration for each. The indexer switches aliases and
-  can delete the previous backing index, so do not reuse aliases across
-  revisions. Assert that the production affected queries use the bridge;
-  identical output from dual-populated data does not prove the candidate
-  switched reads.
+- [x] On 2026-12-22, ran pre-switch `f6bfb10` and candidate `28044fa` in
+  separate checkouts against one SQL Server database seeded with
+  `system-test-v2`. Each revision used its own Elasticsearch aliases and
+  Interface configuration on the same disposable Compose stack. Both
+  revisions matched the exact `_source` baselines for six documents across
+  four indices. The 18 live API responses matched on JSON and pagination
+  headers, including V1 filters, pagination and exports and V2 dataset
+  filters. The candidate's bridge-only probes passed and confirmed bridge use
+  in the executed SQL for all four affected repository paths.
 
 **Migration gate:** the candidate matches the synthetic legacy baseline and
 proves bridge use. This is the verification gate for rollout. The fixture
@@ -461,8 +462,7 @@ project. Probe data is seeded after the legacy baseline checks.
 The bridge-backed candidate passes these probes and the existing V1/V2,
 filter, export, focused mapping/repository and solution regression checks.
 The system test also verifies the executed SQL references the bridge. The
-planned side-by-side run against the pre-switch revision and deployment/reindex
-remain part of phase 4.
+side-by-side comparison passed; deployment and reindexing remain in phase 4.
 
 ## Rollout, risks and acceptance
 
