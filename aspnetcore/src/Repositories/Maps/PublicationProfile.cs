@@ -152,7 +152,14 @@ public class PublicationProfile : Profile
             .ForMember(dst => dst.NameEn, opt => opt.Ignore());
 
         CreateProjection<DatabaseContext.Entities.FactContribution, FactContribution>()
-            .ForMember(dst => dst.OrganizationId, opt => opt.MapFrom(src => src.DimOrganizationId))
+            .ForMember(dst => dst.OrganizationId, opt => opt.MapFrom(src =>
+                src.FactOrganizationGeneral.DimOrganizationId != -1
+                    ? src.FactOrganizationGeneral.DimOrganizationId
+                    : (int?)null))
+            .ForMember(dst => dst.ParentOrganizationId, opt => opt.MapFrom(src =>
+                src.FactOrganizationGeneral.ParentOrgGeneral.DimOrganizationId != -1
+                    ? src.FactOrganizationGeneral.ParentOrgGeneral.DimOrganizationId
+                    : (int?)null))
             .ForMember(dst => dst.Name, opt => opt.MapFrom(src => src.DimName))
             .ForMember(dst => dst.ArtPublicationRole, opt => opt.MapFrom(src => src.DimReferencedataActorRole))
             .ForMember(dst => dst.ContributionType, opt => opt.MapFrom(src => src.ContributionType));

@@ -210,6 +210,35 @@ public class ResearchDatasetProfileTest
                             },
                         }
                     },
+                    FactOrganizationGeneralId = 301,
+                    FactOrganizationGeneral = new FactOrganizationGeneral
+                    {
+                        Id = 301,
+                        DimOrganizationId = 42,
+                        DimIdentifierlessOrganizationId = -1,
+                        ParentOrgGeneralId = -1,
+                        DimOrganization = new DimOrganization
+                        {
+                            Id = 42,
+                            NameFi = "organizationNameFi",
+                            NameSv = "organizationNameSv",
+                            NameEn = "organizationNameEn",
+                            NameVariants = "organizationNameVariants",
+                            DimPids = new List<DimPid>
+                            {
+                                new() { PidContent = "pidContent1", PidType = "BusinessID" },
+                                new() { PidContent = "pidContent2", PidType = "PIC" },
+                                new() { PidContent = "pidContent3", PidType = "WrongType" }
+                            }
+                        },
+                        DimIdentifierlessOrganization = new DimIdentifierlessOrganization { Id = -1 },
+                        ParentOrgGeneral = new FactOrganizationGeneral
+                        {
+                            Id = -1,
+                            DimOrganizationId = -1,
+                            DimIdentifierlessOrganizationId = -1
+                        }
+                    },
                     DimName = new DimName
                     {
                         FirstNames  = "personFirstName",
@@ -463,10 +492,9 @@ public class ResearchDatasetProfileTest
             {
                 new()
                 {
-                    FactContribution_DimOrganizationId = 42,
-                    FactContribution_DimIdentifierlessDataId = 99,
-                    FactContribution_DimIdentifierlessData_DimOrganizationId = 43,
-                    Organization_From_FactContribution_DimOrganization = new Organization
+                    FactContribution_FactOrganizationGeneral_DimOrganizationId = 42,
+                    FactContribution_FactOrganizationGeneral_DimIdentifierlessOrganizationId = -1,
+                    Organization_From_FactContribution_FactOrganizationGeneral_DimOrganization = new Organization
                     {
                         Id = "42",
                         Pids = new List<PersistentIdentifier>
@@ -487,35 +515,14 @@ public class ResearchDatasetProfileTest
                         NameEn = "organizationNameEn",
                         NameVariants = "organizationNameVariants"
                     },
-                    Organization_From_FactContribution_DimIdentifierlessData = new Organization
+                    Organization_From_FactContribution_FactOrganizationGeneral_DimIdentifierlessOrganization = new Organization
                     {
                         Id = null,
-                        NameEn = "identifierlessDataValueEn",
-                        NameFi = "identifierlessDataValueFi",
-                        NameSv = "identifierlessDataValueSv",
-                        NameVariants = "identifierlessDataValueUnd",
+                        NameEn = null,
+                        NameFi = null,
+                        NameSv = null,
+                        NameVariants = null,
                         Pids = null
-                    },
-                    Organization_From_FactContribution_DimIdentifierlessData_DimOrganization = new Organization
-                    {
-                        Id = "43",
-                        NameEn = "identifierlessOrganizationNameEn",
-                        NameFi = "identifierlessOrganizationNameFi",
-                        NameSv = "identifierlessOrganizationNameSv",
-                        NameVariants = "identifierlessOrganizationNameVariants",
-                        Pids = new List<PersistentIdentifier>
-                        {
-                            new()
-                            {
-                                Content = "pidContent4",
-                                Type = "BusinessID"
-                            },
-                            new()
-                            {
-                            Content = "pidContent5",
-                            Type = "PIC"
-                            }
-                        },
                     },
                     Person = new Person
                     {

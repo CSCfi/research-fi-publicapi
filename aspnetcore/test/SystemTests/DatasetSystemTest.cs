@@ -1,4 +1,6 @@
 using System.Diagnostics;
+using System.Collections.Concurrent;
+using System.Data.Common;
 using System.Globalization;
 using System.Security.Claims;
 using System.Text.Encodings.Web;
@@ -18,6 +20,7 @@ using Microsoft.AspNetCore.TestHost;
 using Microsoft.Data.SqlClient;
 using Microsoft.Extensions.Configuration;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
@@ -157,8 +160,11 @@ public sealed class DatasetSystemTest(ITestOutputHelper output)
             configuration.AddMaps(typeof(ResearchDatasetProfile).Assembly));
         var mapper = mapperConfiguration.CreateMapper();
         using var organizationCache = new MemoryCache(new MemoryCacheOptions());
+        var sqlCapture = new SqlCaptureInterceptor();
         await using var db = new ApiDbContext(new DbContextOptionsBuilder<ApiDbContext>()
-            .UseSqlServer(connectionString, options => options.CommandTimeout(60)).Options);
+            .UseSqlServer(connectionString, options => options.CommandTimeout(60))
+            .AddInterceptors(sqlCapture)
+            .Options);
 
         var organizationRepository = new OrganizationCacheRepository(db, mapper);
         foreach (var organization in await organizationRepository.GetAllAsync())
@@ -166,22 +172,25 @@ public sealed class DatasetSystemTest(ITestOutputHelper output)
 
         var datasetRepository = new ResearchDatasetIndexRepository(db, mapper, organizationCache);
         var datasetQuery = ((IIndexRepository<ResearchDataset>)datasetRepository).GetAll();
-        var datasetQuerySql = datasetQuery.ToQueryString();
+        sqlCapture.Clear();
         var datasets = await datasetQuery.ToListAsync();
+        AssertSqlUsesOrganizationBridge(sqlCapture);
         var dataset = Assert.Single(datasets, item => item.DatabaseId == 701);
         datasetRepository.PerformInMemoryOperation(dataset);
 
         var publicationRepository = new PublicationIndexRepository(db, mapper, organizationCache);
         var publicationQuery = ((IIndexRepository<PublicationModel>)publicationRepository).GetAll();
-        var publicationQuerySql = publicationQuery.ToQueryString();
+        sqlCapture.Clear();
         var publications = await publicationQuery.ToListAsync();
+        AssertSqlUsesOrganizationBridge(sqlCapture);
         var publication = Assert.Single(publications, item => item.Id == "synthetic-publication-4");
         publicationRepository.PerformInMemoryOperation(publication);
 
         var infrastructureRepository = new InfrastructureIndexRepository(db, mapper, organizationCache);
         var infrastructureQuery = ((IIndexRepository<InfrastructureModel>)infrastructureRepository).GetAll();
-        var infrastructureQuerySql = infrastructureQuery.ToQueryString();
+        sqlCapture.Clear();
         var infrastructures = await infrastructureQuery.ToListAsync();
+        AssertSqlUsesOrganizationBridge(sqlCapture);
         var infrastructure = Assert.Single(infrastructures, item => item.ExportSortId == 1002);
         infrastructureRepository.PerformInMemoryOperation(infrastructure);
 
@@ -189,7 +198,9 @@ public sealed class DatasetSystemTest(ITestOutputHelper output)
         var serviceQuery = ((IIndexRepository<InfrastructureServiceModel>)serviceRepository).GetAll();
         var services = await serviceQuery.ToListAsync();
         var service = Assert.Single(services, item => item.ExportSortId == 1102);
+        sqlCapture.Clear();
         serviceRepository.PerformInMemoryOperation(service);
+        AssertSqlUsesOrganizationBridge(sqlCapture);
 
         var datasetUnit = Assert.Single(dataset.Contributors!,
             contributor => contributor.Organization?.Id == "102");
@@ -214,9 +225,11 @@ public sealed class DatasetSystemTest(ITestOutputHelper output)
         var serviceParticipant = Assert.Single(service.IsPartOfInfrastructure!.InfraParticipatingOrganizations!);
         Assert.Equal("Test Unit", serviceParticipant.OrganizationName!.En);
 
-        foreach (var sql in new[] { datasetQuerySql, publicationQuerySql, infrastructureQuerySql })
-            Assert.Contains("fact_organization_general", sql, StringComparison.OrdinalIgnoreCase);
     }
+
+    private static void AssertSqlUsesOrganizationBridge(SqlCaptureInterceptor sqlCapture) =>
+        Assert.Contains("fact_organization_general", string.Join(Environment.NewLine, sqlCapture.Commands),
+            StringComparison.OrdinalIgnoreCase);
 
     private static Dictionary<string, string> CreateIndexAliases(LocalStack stack) => new()
     {
@@ -312,6 +325,34 @@ public sealed class DatasetSystemTest(ITestOutputHelper output)
         var path = Path.Combine(AppContext.BaseDirectory, "Baselines", name + ".json");
         var expected = JsonNode.Parse(File.ReadAllText(path));
         Assert.True(JsonNode.DeepEquals(expected, actual), $"Baseline {name} differs.\nExpected: {expected}\nActual: {actual}");
+    }
+
+    private sealed class SqlCaptureInterceptor : DbCommandInterceptor
+    {
+        private readonly ConcurrentQueue<string> _commands = new();
+
+        public IReadOnlyCollection<string> Commands => _commands.ToArray();
+
+        public void Clear() => _commands.Clear();
+
+        public override InterceptionResult<DbDataReader> ReaderExecuting(
+            DbCommand command,
+            CommandEventData eventData,
+            InterceptionResult<DbDataReader> result)
+        {
+            _commands.Enqueue(command.CommandText);
+            return result;
+        }
+
+        public override ValueTask<InterceptionResult<DbDataReader>> ReaderExecutingAsync(
+            DbCommand command,
+            CommandEventData eventData,
+            InterceptionResult<DbDataReader> result,
+            CancellationToken cancellationToken = default)
+        {
+            _commands.Enqueue(command.CommandText);
+            return ValueTask.FromResult(result);
+        }
     }
 
     private sealed class DatasetApiFactory : WebApplicationFactory<Program>

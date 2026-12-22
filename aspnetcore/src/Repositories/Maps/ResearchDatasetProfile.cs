@@ -46,7 +46,8 @@ public class ResearchDatasetProfile : Profile
                 .FirstOrDefault()))
             .ForMember(dst => dst.Created, opt => opt.MapFrom(src => src.DatasetCreated))
             .ForMember(dst => dst.Contributors, opt => opt.Ignore()) // Handled during in memory operations in the index repository
-            .ForMember(dst => dst.ContributorsHelper, opt => opt.MapFrom(src => src.FactContributions.Where(fc => fc.DimOrganizationId != -1 || fc.DimNameId != -1 || fc.DimIdentifierlessDataId != -1)))
+            .ForMember(dst => dst.ContributorsHelper, opt => opt.MapFrom(src => src.FactContributions
+                .Where(fc => fc.FactOrganizationGeneralId != -1 || fc.DimNameId != -1)))
             .ForMember(dst => dst.FieldsOfScience, opt => opt.MapFrom(src => src.FactReferencedata.Where(f => f.DimReferencedata.CodeScheme == "Tieteenala2010").Select(f => f.DimReferencedata)))
             .ForMember(dst => dst.Languages, opt => opt.MapFrom(src => src.FactReferencedata.Where(f => f.DimReferencedata.CodeScheme == "languages").Select(f => f.DimReferencedata)))
             .ForMember(dst => dst.AccessType, opt => opt.MapFrom(src => src.DimReferencedataAvailabilityNavigation))
@@ -116,12 +117,10 @@ public class ResearchDatasetProfile : Profile
             .ForMember(dst => dst.Language, opt => opt.MapFrom(src => src.Language));
 
         CreateProjection<FactContribution, ContributorHelper>()
-            .ForMember(dst => dst.FactContribution_DimOrganizationId, opt => opt.MapFrom(src => src.DimOrganizationId))
-            .ForMember(dst => dst.FactContribution_DimIdentifierlessDataId, opt => opt.MapFrom(src => src.DimIdentifierlessDataId))
-            .ForMember(dst => dst.FactContribution_DimIdentifierlessData_DimOrganizationId, opt => opt.MapFrom(src => src.DimIdentifierlessData.DimOrganizationId))
-            .ForMember(dst => dst.Organization_From_FactContribution_DimOrganization, opt => opt.MapFrom(src => src.DimOrganization))
-            .ForMember(dst => dst.Organization_From_FactContribution_DimIdentifierlessData, opt => opt.MapFrom(src => src.DimIdentifierlessData))
-            .ForMember(dst => dst.Organization_From_FactContribution_DimIdentifierlessData_DimOrganization, opt => opt.MapFrom(src => src.DimIdentifierlessData.DimOrganization))
+            .ForMember(dst => dst.FactContribution_FactOrganizationGeneral_DimOrganizationId, opt => opt.MapFrom(src => src.FactOrganizationGeneral.DimOrganizationId))
+            .ForMember(dst => dst.FactContribution_FactOrganizationGeneral_DimIdentifierlessOrganizationId, opt => opt.MapFrom(src => src.FactOrganizationGeneral.DimIdentifierlessOrganizationId))
+            .ForMember(dst => dst.Organization_From_FactContribution_FactOrganizationGeneral_DimOrganization, opt => opt.MapFrom(src => src.FactOrganizationGeneral.DimOrganization))
+            .ForMember(dst => dst.Organization_From_FactContribution_FactOrganizationGeneral_DimIdentifierlessOrganization, opt => opt.MapFrom(src => src.FactOrganizationGeneral.DimIdentifierlessOrganization))
             .ForMember(dst => dst.Person, opt => opt.MapFrom(src => src.DimName))
             .ForMember(dst => dst.Role, opt => opt.MapFrom(src => src.DimReferencedataActorRole));
 
@@ -142,6 +141,15 @@ public class ResearchDatasetProfile : Profile
             .ForMember(dst => dst.NameSv, opt => opt.MapFrom(src => src.ValueSv))
             .ForMember(dst => dst.NameEn, opt => opt.MapFrom(src => src.ValueEn))
             .ForMember(dst => dst.NameVariants, opt => opt.MapFrom(src => src.ValueUnd));
+
+        CreateProjection<DimIdentifierlessOrganization, Organization>()
+            .AddTransform<string?>(s => string.IsNullOrWhiteSpace(s) ? null : s)
+            .ForMember(dst => dst.Id, opt => opt.MapFrom(src => (string?)null))
+            .ForMember(dst => dst.Pids, opt => opt.Ignore())
+            .ForMember(dst => dst.NameFi, opt => opt.MapFrom(src => src.NameFi))
+            .ForMember(dst => dst.NameSv, opt => opt.MapFrom(src => src.NameSv))
+            .ForMember(dst => dst.NameEn, opt => opt.MapFrom(src => src.NameEn))
+            .ForMember(dst => dst.NameVariants, opt => opt.MapFrom(src => src.NameUnd));
 
         CreateProjection<DimName, Person>()
             .AddTransform<string?>(s => string.IsNullOrWhiteSpace(s) ? null : s)

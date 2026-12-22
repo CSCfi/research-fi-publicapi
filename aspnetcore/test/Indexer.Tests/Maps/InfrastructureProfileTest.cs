@@ -451,6 +451,9 @@ public class InfrastructureProfileTest
                 {
                     ContributionType = "organization_participate_infrastructure",
                     DimOrganizationId = 54321,
+                    FactOrganizationGeneralId = 1,
+                    FactOrganizationGeneral = BridgeFor(54321, "Contributor organization 1 name FI",
+                        "Contributor organization 1 name EN", "Contributor organization 1 name SV"),
                     DimOrganization = new DimOrganization
                     {
                         Id = 54321,
@@ -463,6 +466,9 @@ public class InfrastructureProfileTest
                 {
                     ContributionType = "organization_participate_infrastructure",
                     DimOrganizationId = 54322,
+                    FactOrganizationGeneralId = 2,
+                    FactOrganizationGeneral = BridgeFor(54322, "Contributor organization 2 name FI",
+                        "Contributor organization 2 name EN", "Contributor organization 2 name SV"),
                     DimOrganization = new DimOrganization
                     {
                         Id = 54322,
@@ -475,6 +481,27 @@ public class InfrastructureProfileTest
         };
     }
 
+    private static FactOrganizationGeneral BridgeFor(int organizationId, string nameFi, string nameEn, string nameSv) => new()
+    {
+        Id = organizationId + 1000,
+        DimOrganizationId = organizationId,
+        DimIdentifierlessOrganizationId = -1,
+        ParentOrgGeneralId = -1,
+        DimOrganization = new DimOrganization
+        {
+            Id = organizationId,
+            NameFi = nameFi,
+            NameEn = nameEn,
+            NameSv = nameSv
+        },
+        DimIdentifierlessOrganization = new DimIdentifierlessOrganization { Id = -1 },
+        ParentOrgGeneral = new FactOrganizationGeneral
+        {
+            Id = -1,
+            DimOrganizationId = -1,
+            DimIdentifierlessOrganizationId = -1
+        }
+    };
 
     private static InfrastructureModel GetInfrastructureModel()
     {

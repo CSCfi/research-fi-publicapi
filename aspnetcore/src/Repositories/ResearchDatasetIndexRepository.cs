@@ -26,8 +26,6 @@ public class ResearchDatasetIndexRepository : IndexRepositoryBase<ResearchDatase
             .AsNoTracking()
             .AsSplitQuery()
             .Where(dataset => dataset.Id != -1)
-            .Include(d => d.FactContributions)
-            .ThenInclude(f => f.DimOrganization)
             .ProjectTo<ResearchDataset>(_mapper.ConfigurationProvider);
     }
 
@@ -40,8 +38,6 @@ public class ResearchDatasetIndexRepository : IndexRepositoryBase<ResearchDatase
             .AsNoTracking()
             .AsSplitQuery()
             .Where(dataset => dataset.Id != -1)
-            .Include(d => d.FactContributions)
-            .ThenInclude(f => f.DimOrganization)
             .ProjectTo<ResearchDataset>(_mapper.ConfigurationProvider);
     }
 
@@ -87,17 +83,10 @@ public class ResearchDatasetIndexRepository : IndexRepositoryBase<ResearchDatase
         {
             var contributor = new Contributor
             {
-                // Determine the correct organization based on available IDs
-                // Priority:
-                // 1. FactContribution_DimOrganizationId
-                // 2. FactContribution_DimIdentifierlessData_DimOrganizationId
-                // 3. FactContribution_DimIdentifierlessDataId
-                Organization = contributorHelper.FactContribution_DimOrganizationId != -1
-                    ? contributorHelper.Organization_From_FactContribution_DimOrganization
-                    : contributorHelper.FactContribution_DimIdentifierlessDataId != -1
-                        ? (contributorHelper.FactContribution_DimIdentifierlessData_DimOrganizationId != -1
-                            ? contributorHelper.Organization_From_FactContribution_DimIdentifierlessData_DimOrganization
-                            : contributorHelper.Organization_From_FactContribution_DimIdentifierlessData)
+                Organization = contributorHelper.FactContribution_FactOrganizationGeneral_DimOrganizationId != -1
+                    ? contributorHelper.Organization_From_FactContribution_FactOrganizationGeneral_DimOrganization
+                    : contributorHelper.FactContribution_FactOrganizationGeneral_DimIdentifierlessOrganizationId != -1
+                        ? contributorHelper.Organization_From_FactContribution_FactOrganizationGeneral_DimIdentifierlessOrganization
                         : null,
                 Person = contributorHelper.Person,
                 Role = contributorHelper.Role

@@ -95,9 +95,9 @@ not appear in API responses until the affected indices have been rebuilt.
   [scaffolding process](../aspnetcore/src/DatabaseContext/readme.md); do not
   hand-edit generated files or assume schema changes are complete.
 
-## Coverage assessment
+## Pre-migration coverage assessment
 
-Existing coverage is **not sufficient for this migration**:
+Before phase 3, existing coverage was **not sufficient for this migration**:
 
 - [`ResearchDatasetProfileTest`](../aspnetcore/test/Indexer.Tests/Maps/ResearchDatasetProfileTest.cs)
   projects an in-memory entity with both a recognized and legacy identifierless
@@ -262,13 +262,20 @@ to the preceding section when resolved.
     legacy API V1/export and shared V2 dataset baselines before switching
     organization reads. The fixture also contains a bridge-only EF SQL check
     and post-baseline probes that invoke the actual affected repositories.
-    These repository assertions currently fail until phase 3 switches the
-    production reads to the bridge.
-- [ ] **3. Switch affected reads.** Not started. Repository searches confirm that
-  dataset, publication and infrastructure paths still use legacy organization
-  IDs or old identifierless data; no production repository currently consumes
-  `FactOrganizationGeneral` for these reads.
-- [ ] **4. Validate and deploy.** Not started.
+    The probes now pass with the phase 3 bridge-backed reads and capture the
+    executed SQL for each affected path.
+- [x] **3. Switch affected reads.** Dataset contributors now resolve recognized
+  and identifierless organizations through the bridge; publication contributions
+  use bridge organization and parent identities; infrastructure and embedded
+  service participants use bridge-backed recognized organizations only.
+  Existing person/role data, publication hierarchy output, and unrelated direct
+  organization relationships remain unchanged. The focused mapper/repository
+  tests, full solution tests, and opt-in SQL Server/Elasticsearch system test
+  pass; the system test confirms the captured legacy baselines and bridge use.
+- [ ] **4. Validate and deploy.** Local validation is complete. Before rollout,
+  still run the planned pre-switch/candidate side-by-side comparison against the
+  same seeded database with isolated aliases, then deploy and reindex through
+  devel and production with the documented monitoring and rollback safeguards.
 
 1. **Confirm data migration rules.** Resolve the decisions above, identify
    affected reads, and document how existing outputs are preserved. These
@@ -451,10 +458,11 @@ project. Probe data is seeded after the legacy baseline checks.
 - Existing V1/V2, filter and export baselines continue to run before these
   repository-only probes are seeded.
 
-The current production repositories still use legacy organization fields, so
-these new assertions are expected to fail until phase 3. Re-run the system test
-after switching the reads; also run the existing focused mapping/repository
-tests to protect legacy-equivalent behavior and unrelated consumers.
+The bridge-backed candidate passes these probes and the existing V1/V2,
+filter, export, focused mapping/repository and solution regression checks.
+The system test also verifies the executed SQL references the bridge. The
+planned side-by-side run against the pre-switch revision and deployment/reindex
+remain part of phase 4.
 
 ## Rollout, risks and acceptance
 
