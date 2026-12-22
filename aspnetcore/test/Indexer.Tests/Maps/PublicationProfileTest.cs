@@ -349,6 +349,8 @@ public class PublicationProfileTest
                 new()
                 {
                     DimOrganizationId = 42,
+                    FactOrganizationGeneralId = 301,
+                    FactOrganizationGeneral = BridgeFor(42),
                     DimName = new DimName
                     {
                         Id = 23,
@@ -379,6 +381,8 @@ public class PublicationProfileTest
                 new()
                 {
                     DimOrganizationId = 41,
+                    FactOrganizationGeneralId = 302,
+                    FactOrganizationGeneral = BridgeFor(41),
                     ContributionType = "publication_organization"
                 }
             },
@@ -505,6 +509,22 @@ public class PublicationProfileTest
      
         return dimPublication;
     }
+
+    private static FactOrganizationGeneral BridgeFor(int organizationId) => new()
+    {
+        Id = organizationId + 1000,
+        DimOrganizationId = organizationId,
+        DimIdentifierlessOrganizationId = -1,
+        ParentOrgGeneralId = -1,
+        DimOrganization = new DimOrganization { Id = organizationId },
+        DimIdentifierlessOrganization = new DimIdentifierlessOrganization { Id = -1 },
+        ParentOrgGeneral = new FactOrganizationGeneral
+        {
+            Id = -1,
+            DimOrganizationId = -1,
+            DimIdentifierlessOrganizationId = -1
+        }
+    };
 
     private Publication GetModel()
     {

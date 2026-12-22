@@ -3,6 +3,8 @@
 public class FactContribution
 {
     public int? OrganizationId { get; set; }
+
+    public int? ParentOrganizationId { get; set; }
     
     public Name? Name { get; set; }
 

@@ -155,9 +155,11 @@ public class InfrastructureServiceIndexRepository : IndexRepositoryBase<CSC.Publ
         
         // InfraParticipatingOrganizations
         List<int> participatingOrganizationIds = _context.FactContributions
-            .Where(fc => fc.DimInfrastructureId == service.DimInfrastructureId && fc.ContributionType == "organization_participate_infrastructure")
+            .Where(fc => fc.DimInfrastructureId == service.DimInfrastructureId &&
+                         fc.ContributionType == "organization_participate_infrastructure" &&
+                         fc.FactOrganizationGeneral.DimOrganizationId != -1)
             .AsNoTracking()
-            .Select(fc => fc.DimOrganizationId)
+            .Select(fc => fc.FactOrganizationGeneral.DimOrganizationId)
             .Distinct()
             .ToList();
         

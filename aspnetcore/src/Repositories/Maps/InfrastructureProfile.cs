@@ -130,8 +130,9 @@ public class InfrastructureProfile : Profile
                 .Where(fr => fr.DimReferencedata.CodeScheme == DimReferencedata_CodeScheme_FieldOfScience).Select(fr => fr.DimReferencedata)))
             // Organization - participant
             .ForMember(dst => dst.InfraParticipatingOrganizations, opt => opt.MapFrom(src => src.FactContributions
-                .Where(fc => fc.ContributionType == ContributionType_Participant && fc.DimOrganizationId != -1)
-                .Select(fc => fc.DimOrganization)))
+                .Where(fc => fc.ContributionType == ContributionType_Participant &&
+                             fc.FactOrganizationGeneral.DimOrganizationId != -1)
+                .Select(fc => fc.FactOrganizationGeneral.DimOrganization)))
             // Organization - responsible
            .ForMember(dst => dst.InfraResponsibleOrganization, opt => opt.MapFrom(src => src.ResponsibleOrganizationId != -1 ? src.ResponsibleOrganization : null))
            // Infrastructure researchfi URL - handled in InfrastructureIndexRepository

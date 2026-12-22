@@ -199,6 +199,11 @@ public class PublicationIndexRepository : IndexRepositoryBase<Publication>
             
             foreach (var contribution in nameIdGroup)
             {
+                if (!contribution.OrganizationId.HasValue)
+                {
+                    continue;
+                }
+
                 var organization = GetOrganization(contribution.OrganizationId.Value);
                 if (organization is null)
                 {
@@ -211,23 +216,23 @@ public class PublicationIndexRepository : IndexRepositoryBase<Publication>
                         mainOrganizations.TryAdd(organization.Id, organization.OrganizationId);
                         break;
                     case PublicationAuthorOrganizationUnit:
-                        if (organization.ParentId.HasValue)
+                        if (contribution.ParentOrganizationId.HasValue)
                         {
-                            if (organizationUnits.TryGetValue(organization.ParentId.Value, out var list))
+                            if (organizationUnits.TryGetValue(contribution.ParentOrganizationId.Value, out var list))
                             {
                                 list.Add(organization.LocalOrganizationUnitId.ToString());
                             }
                             else
                             {
-                                organizationUnits.Add(organization.ParentId.Value, new List<string> { organization.LocalOrganizationUnitId });    
+                                organizationUnits.Add(contribution.ParentOrganizationId.Value, new List<string> { organization.LocalOrganizationUnitId });
                             }
 
-                            if (!mainOrganizations.TryGetValue(organization.ParentId.Value, out _))
+                            if (!mainOrganizations.TryGetValue(contribution.ParentOrganizationId.Value, out _))
                             {
-                                var mainOrganization = GetOrganization(organization.ParentId.Value);
+                                var mainOrganization = GetOrganization(contribution.ParentOrganizationId.Value);
                                 if (mainOrganization is not null)
                                 {
-                                    mainOrganizations.Add(mainOrganization.Id, mainOrganization.OrganizationId);                                    
+                                    mainOrganizations.Add(mainOrganization.Id, mainOrganization.OrganizationId);
                                 }
                             }
                         }
@@ -285,15 +290,20 @@ public class PublicationIndexRepository : IndexRepositoryBase<Publication>
         
         foreach (var contribution in publication.DatabaseContributions.Where(contribution => contribution.ContributionType == PublicationOrganizationUnit))
         {
+            if (!contribution.OrganizationId.HasValue || !contribution.ParentOrganizationId.HasValue)
+            {
+                continue;
+            }
+
             var organization = GetOrganization(contribution.OrganizationId.Value);
             if (organization is null)
             {
                 continue;
             }
 
-            if (!mainOrganizations.TryGetValue(organization.ParentId.Value, out var mainOrganization))
+            if (!mainOrganizations.TryGetValue(contribution.ParentOrganizationId.Value, out var mainOrganization))
             {
-                var missingOrganization = GetOrganization(organization.ParentId.Value);
+                var missingOrganization = GetOrganization(contribution.ParentOrganizationId.Value);
                 if (missingOrganization is null)
                 {
                     continue;

@@ -120,6 +120,44 @@ public class PublicationIndexRepositoryTest
         publication.ResearchfiUrl.Sv.Should().Be("https://forskning.fi/sv/results/publication/abc234");
         publication.ResearchfiUrl.En.Should().Be("https://research.fi/en/results/publication/abc234");
     }
+
+    [Fact]
+    public void PerformInMemoryOperations_Publication_IgnoresIdentifierlessOrganizationContributions()
+    {
+        var publication = GetModel();
+        publication.DatabaseContributions!.Add(new FactContribution
+        {
+            OrganizationId = null,
+            ParentOrganizationId = 234,
+            ContributionType = "publication_organization_unit"
+        });
+        var memoryCache = new MemoryCache(new MemoryCacheOptions());
+        memoryCache.Set(MemoryCacheKeys.OrganizationById(123), new Organization
+        {
+            Id = 123,
+            OrganizationId = "organizationId 1",
+            NameFi = "Main organization 1"
+        });
+        memoryCache.Set(MemoryCacheKeys.OrganizationById(234), new Organization
+        {
+            Id = 234,
+            OrganizationId = "organizationId 2",
+            NameFi = "Main organization 2"
+        });
+        memoryCache.Set(MemoryCacheKeys.OrganizationById(345), new Organization
+        {
+            Id = 345,
+            ParentId = 234,
+            LocalOrganizationUnitId = "localOrganizationUnitId 999",
+            NameFi = "Unit of organization 2"
+        });
+        var repository = new PublicationIndexRepository(null, null, memoryCache);
+
+        var result = (Publication)repository.PerformInMemoryOperation(publication);
+
+        result.Organizations.Should().HaveCount(2);
+        result.Authors.Should().HaveCount(2);
+    }
     
     
     private static Publication GetModel()
@@ -172,7 +210,8 @@ public class PublicationIndexRepositoryTest
                         NameSv = "name 2 SV",
                         NameEn = "name 2 EN"
                     },
-                    ContributionType = "publication_author_organization_unit"
+                    ContributionType = "publication_author_organization_unit",
+                    ParentOrganizationId = 234
                 },
                 new() {
                     OrganizationId = 123, 
@@ -180,7 +219,8 @@ public class PublicationIndexRepositoryTest
                 },
                 new() {
                     OrganizationId = 345, 
-                    ContributionType = "publication_organization_unit"
+                    ContributionType = "publication_organization_unit",
+                    ParentOrganizationId = 234
                 }
             },
             // ResearchfiUrl should be set in SetResearchfiUrl
