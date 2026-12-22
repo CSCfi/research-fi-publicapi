@@ -260,8 +260,10 @@ to the preceding section when resolved.
     (see the [system-test README](../aspnetcore/test/SystemTests/README.md)).
   - [x] Seed representative synthetic fixtures and capture indexed source,
     legacy API V1/export and shared V2 dataset baselines before switching
-    organization reads. The fixture also contains a bridge-only EF SQL check;
-    it does not prove that production repository reads use the bridge.
+    organization reads. The fixture also contains a bridge-only EF SQL check
+    and post-baseline probes that invoke the actual affected repositories.
+    These repository assertions currently fail until phase 3 switches the
+    production reads to the bridge.
 - [ ] **3. Switch affected reads.** Not started. Repository searches confirm that
   dataset, publication and infrastructure paths still use legacy organization
   IDs or old identifierless data; no production repository currently consumes
@@ -434,38 +436,25 @@ proves bridge use. This is the verification gate for rollout. The fixture
 assumes the confirmed data rules hold; it does not measure production query
 performance or indexing throughput, which are monitored during reindexing.
 
-## Focused test proposal
+## Focused repository tests
 
-Keep the initial automated additions to these three focused test groups; extend
-only where confirmed behavior demands it. Reuse existing test files and fixtures
-where practical.
+The opt-in SQL Server system test now exercises the actual repository projections
+and in-memory processing, rather than adding an EF provider to the unit-test
+project. Probe data is seeded after the legacy baseline checks.
 
-1. **Dataset contribution resolution**, a parameterized set in the existing
-   projection/repository tests: recognized bridge, identifierless bridge and
-   absent/sentinel bridge. Use `-1` for the unused organization reference in
-   each real bridge row. Assert final
-   organization ID/names, person/role preservation, no empty phantom
-   organization and legacy-equivalent output using consistent old/new values.
-   Verify that the query reads the bridge, so the existing filter is addressed.
-2. **Publication hierarchy**, a small repository/projection test covering a
-   recognized main organization with a bridge-backed child corresponding to an
-   existing unit, including the single-item indexing path and an absent parent.
-   Compare legacy and bridge-backed main/unit and author output, including
-   identifiers and inclusion, with no crash or unintended duplicates. Add
-   co-publication coverage only if its contribution handling changes.
-3. **Relational coverage** from the local system test above. Exercise the
-   actual `ProjectTo`/repository query and post-processing for recognized and
-   identifierless dataset contributions, including a parent if used. Verify
-   bridge use as well as output parity. In-memory
-   `AsQueryable()` tests cannot verify SQL Server translation or sentinel joins.
-   Do not rely on production data or introduce a new test framework by default;
-   if SQL Server is unavailable, record this as an explicit release blocker.
+- Dataset: recognized and identifierless bridge-only contributors, with role
+  preservation and generated SQL checked for `fact_organization_general`.
+- Publication: bridge-backed organization, unit and author affiliation plus
+  co-publication output; generated SQL is checked for the bridge table.
+- Infrastructure and service: bridge-only recognized participants are included
+  while the identifierless participant remains excluded.
+- Existing V1/V2, filter and export baselines continue to run before these
+  repository-only probes are seeded.
 
-Add one focused regression case for both infrastructure and service participant
-paths, ideally parameterized/reusing fixtures. Add a focused V1 search/filter
-regression assertion for affected organization IDs or names and verify the shared
-V2 dataset path against its existing baseline; reuse existing mapping tests where
-possible. Existing funding and infrastructure tests should continue to pass.
+The current production repositories still use legacy organization fields, so
+these new assertions are expected to fail until phase 3. Re-run the system test
+after switching the reads; also run the existing focused mapping/repository
+tests to protect legacy-equivalent behavior and unrelated consumers.
 
 ## Rollout, risks and acceptance
 

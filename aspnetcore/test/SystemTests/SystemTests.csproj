@@ -12,6 +12,7 @@
     <PackageReference Include="xunit.runner.visualstudio" Version="2.4.3" PrivateAssets="all" />
     <ProjectReference Include="../../src/DatabaseContext/DatabaseContext.csproj" />
     <ProjectReference Include="../../src/Interface/Interface.csproj" />
+    <ProjectReference Include="../../src/Repositories/Repositories.csproj" />
     <ProjectReference Include="../../src/Indexer/Indexer.csproj" ReferenceOutputAssembly="false" />
     <None Update="Baselines/**/*.json" CopyToOutputDirectory="PreserveNewest" />
     <AssemblyMetadata Include="ComposeDirectory" Value="$(MSBuildProjectDirectory)/compose" />
