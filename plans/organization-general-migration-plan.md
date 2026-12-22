@@ -253,11 +253,14 @@ to the preceding section when resolved.
     and `FactContribution.FactOrganizationGeneralId` entities are present.
   - [ ] Review a regenerated scaffold against the actual deployed schema. The
     container schema is generated from the scaffold, so it must be current.
-  - [ ] Prove the local Docker and Podman system-test setup.
-  - [ ] Seed fixtures covering both organization types, parent relationships,
-    sentinels and equivalent old/new representations, then capture the
-    legacy API V1, export, search and shared V2 dataset baseline before
-    switching organization reads.
+  - [ ] Complete supported-runtime verification of the local Docker and
+    Podman system-test setup. The expanded fixture passed on macOS ARM64 with
+    emulated x86-64 SQL Server; native x86-64 Docker and rootless Podman remain
+    unverified (see the [system-test README](../aspnetcore/test/SystemTests/README.md)).
+  - [x] Seed representative synthetic fixtures and capture indexed source,
+    legacy API V1/export and shared V2 dataset baselines before switching
+    organization reads. The fixture also contains a bridge-only EF SQL check;
+    it does not prove that production repository reads use the bridge.
 - [ ] **3. Switch affected reads.** Not started. Repository searches confirm that
   dataset, publication and infrastructure paths still use legacy organization
   IDs or old identifierless data; no production repository currently consumes
@@ -268,10 +271,10 @@ to the preceding section when resolved.
    affected reads, and document how existing outputs are preserved. These
    rules define the synthetic system-test fixtures.
 2. **Prepare the model and baseline.** Review any regenerated scaffold against
-   the actual schema. Complete the container feasibility spike below, seed
-   fixtures populated in both representations, and capture current API V1
-   output, export and search results, plus shared V2 dataset output, before
-   changing the reads.
+   the actual schema. Complete supported-runtime verification of the container
+   setup, seed fixtures populated in both representations, and capture current
+   API V1 output, export and search results, plus shared V2 dataset output,
+   before changing the reads.
 3. **Switch affected reads.** Update dataset contribution
    projection and resolution, publication lookup/hierarchy and infrastructure
    participant paths as applicable to read the new representation. Keep identity
@@ -388,20 +391,20 @@ unverified.
 
 ### Phase 2b: Capture a reusable baseline before switching reads
 
-- Make the fixture the representative data set for the confirmed rules:
+- [x] Make the fixture the representative data set for the confirmed rules:
   recognized and identifierless bridge rows, each with the other reference
   set to `-1`; roots using parent `-1`; recognized and identifierless parents
   and children; at least one hierarchy deeper than two levels where an
   affected path reads parents; contributions without an organization; and
   equivalent old/new links and translations. Do not encode a maximum depth.
-- Extend the fixture to cover a publication organization and department,
+- [x] Extend the fixture to cover a publication organization and department,
   author affiliation, and co-publications if affected; add infrastructure
   and embedded service participants, including identifierless exclusion.
   Add a representative funding record if recognized-cache behavior changes.
   Include missing translations/name variants and an unaffected record for
   filter or paging checks where useful. Use a few intentional records, not
   bulk random data.
-- Capture indexed `_source` documents keyed by stable application ID, plus
+- [x] Capture indexed `_source` documents keyed by stable application ID, plus
   actual API V1/V2 JSON for representative reads, organization filters and
   exports. Record the legacy commit and fixture version. Compare exact ID
   sets, counts, fields and null versus missing versus empty values; preserve
@@ -409,19 +412,22 @@ unverified.
   (such as Elasticsearch timing), not contributor or organization fields.
   Store small, reviewed synthetic expectations for ongoing regression tests;
   never regenerate the expected output from the candidate automatically.
-- To compare side-by-side runs, run the pre-switch commit and candidate in separate
+- [x] Document one repeatable entry point for setup, comparison and teardown.
+  The opt-in system test remains outside the solution and GitHub workflows;
+  ordinary runs remove only their own Compose project and volumes.
+- [x] Verify bridge-only fixture resolution independently with an EF query
+  whose legacy organization, identifierless-data and person references are
+  all `-1`; assert generated SQL references `fact_organization_general` and
+  the recognized and identifierless child identities resolve as expected.
+  This is fixture-level evidence only, not proof of production bridge use.
+- [ ] After switching production reads, compare side-by-side runs by running
+  the pre-switch commit and candidate in separate
   checkouts against the same seeded database, with isolated index aliases
   and matching API configuration for each. The indexer switches aliases and
   can delete the previous backing index, so do not reuse aliases across
-  revisions. Also assert bridge use independently via captured SQL for the
-  affected queries or a focused fixture that can only resolve through the
-  bridge. Identical output from dual-populated data does not prove the
-  candidate switched reads.
-- Document one repeatable entry point for setup, comparison and teardown.
-  Keep the system test opt-in for local and agent use and out of GitHub
-  workflows. The same setup can
-  leave containers running for interactive development when explicitly
-  requested; ordinary runs clean up only their own project and volumes.
+  revisions. Assert that the production affected queries use the bridge;
+  identical output from dual-populated data does not prove the candidate
+  switched reads.
 
 **Migration gate:** the candidate matches the synthetic legacy baseline and
 proves bridge use. This is the verification gate for rollout. The fixture

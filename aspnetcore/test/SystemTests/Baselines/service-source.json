@@ -1,0 +1,40 @@
+{
+  "1101": {
+    "ExportSortId": 1101,
+    "IsPartOfInfrastructure": {
+      "InfraIdentifier": {
+        "OtherPid": []
+      },
+      "InfraParticipatingOrganizations": [
+        {
+          "OrganizationName": {
+            "Fi": "Testiyliopisto",
+            "Sv": "Testuniversitet",
+            "En": "Test University"
+          },
+          "OrganizationIdentifier": []
+        }
+      ],
+      "InfraResponsibleOrganization": {
+        "OrganizationName": {
+          "Fi": "Testiyliopisto",
+          "Sv": "Testuniversitet",
+          "En": "Test University"
+        },
+        "OrganizationIdentifier": []
+      },
+      "InfraName": [
+        {
+          "TextContent": "Synthetic infrastructure",
+          "TextLanguage": "en"
+        }
+      ]
+    },
+    "ServiceName": [
+      {
+        "TextContent": "Synthetic service",
+        "TextLanguage": "en"
+      }
+    ]
+  }
+}

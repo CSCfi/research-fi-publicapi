@@ -11,12 +11,62 @@ internal static class DatasetFixture
     private const int Absent = -1;
     private const int Dataset = 701;
     private const int Recognized = 101;
+    private const int RecognizedUnit = 102;
+    private const int RecognizedSubUnit = 103;
     private const int Identifierless = 201;
+    private const int IdentifierlessChild = 202;
     private const int RecognizedBridge = 301;
-    private const int IdentifierlessBridge = 302;
+    private const int RecognizedUnitBridge = 302;
+    private const int IdentifierlessBridge = 303;
+    private const int IdentifierlessChildBridge = 304;
     private const int Person = 401;
+    private const int Coauthor = 402;
     private const int Role = 501;
-    private const string Source = "system-test-v1";
+    private const int SecondaryRole = 502;
+    private const int BridgeOnlyRole = 503;
+    private const int Infrastructure = 1001;
+    private const int Service = 1101;
+    private const string Source = "system-test-v2";
+
+    internal sealed record BridgeResolution(
+        int BridgeId,
+        int ParentBridgeId,
+        string? RecognizedId,
+        string? IdentifierlessName,
+        string? ParentRecognizedId,
+        string? ParentIdentifierlessName);
+
+    public static async Task<(string Sql, List<BridgeResolution> Rows)> ResolveBridgeOnlyContributionsAsync(string connectionString)
+    {
+        await using var db = new ApiDbContext(new DbContextOptionsBuilder<ApiDbContext>()
+            .UseSqlServer(connectionString, options => options.CommandTimeout(60)).Options);
+        var query = db.FactContributions
+            .AsNoTracking()
+            .Where(contribution => contribution.DimResearchDatasetId == Dataset &&
+                                   contribution.DimOrganizationId == Absent &&
+                                   contribution.DimIdentifierlessDataId == Absent &&
+                                   contribution.DimNameId == Absent &&
+                                   contribution.FactOrganizationGeneralId != Absent)
+            .OrderBy(contribution => contribution.FactOrganizationGeneralId)
+            .Select(contribution => new BridgeResolution(
+                contribution.FactOrganizationGeneralId,
+                contribution.FactOrganizationGeneral.ParentOrgGeneralId,
+                contribution.FactOrganizationGeneral.DimOrganizationId != Absent
+                    ? contribution.FactOrganizationGeneral.DimOrganization.OrganizationId
+                    : null,
+                contribution.FactOrganizationGeneral.DimIdentifierlessOrganizationId != Absent
+                    ? contribution.FactOrganizationGeneral.DimIdentifierlessOrganization.NameEn
+                    : null,
+                contribution.FactOrganizationGeneral.ParentOrgGeneral.DimOrganizationId != Absent
+                    ? contribution.FactOrganizationGeneral.ParentOrgGeneral.DimOrganization.OrganizationId
+                    : null,
+                contribution.FactOrganizationGeneral.ParentOrgGeneral.DimIdentifierlessOrganizationId != Absent
+                    ? contribution.FactOrganizationGeneral.ParentOrgGeneral.DimIdentifierlessOrganization.NameEn
+                    : null));
+
+        var sql = query.ToQueryString();
+        return (sql, await query.ToListAsync());
+    }
 
     public static async Task SeedAsync(string connectionString)
     {
@@ -34,63 +84,113 @@ internal static class DatasetFixture
             ALTER TABLE dbo.dim_organization DROP CONSTRAINT FKdim_organi972074;
             SET IDENTITY_INSERT dbo.dim_organization ON;
             INSERT dbo.dim_organization (id, dim_sectorid, dim_registered_data_source_id, research_fi_visibility_limited, source_id)
-                VALUES (-1, -1, -1, 0, 'system-test-v1');
+                VALUES (-1, -1, -1, 0, 'system-test-v2');
             SET IDENTITY_INSERT dbo.dim_organization OFF;
             SET IDENTITY_INSERT dbo.dim_registered_data_source ON;
             INSERT dbo.dim_registered_data_source (id, dim_organization_id, name, source_id)
-                VALUES (-1, -1, 'System test', 'system-test-v1');
+                VALUES (-1, -1, 'System test', 'system-test-v2');
             SET IDENTITY_INSERT dbo.dim_registered_data_source OFF;
             ALTER TABLE dbo.dim_organization WITH CHECK ADD CONSTRAINT FKdim_organi972074
                 FOREIGN KEY (dim_registered_data_source_id) REFERENCES dbo.dim_registered_data_source (id);
 
             SET IDENTITY_INSERT dbo.dim_referencedata ON;
             INSERT dbo.dim_referencedata (id, dim_referencedata_id, code_scheme, code_value, source_id, source_description)
-                VALUES (-1, -1, '', '', 'system-test-v1', 'System test');
+                VALUES (-1, -1, '', '', 'system-test-v2', 'System test');
             SET IDENTITY_INSERT dbo.dim_referencedata OFF;
             """);
         await InsertAsync(db, new DimOrganization
         {
             Id = Recognized, DimSectorid = Absent, DimRegisteredDataSourceId = Absent,
-            NameFi = "Testiyliopisto", NameEn = "Test University", NameSv = "Testuniversitet", SourceId = Source
+            OrganizationId = "ORG-101", NameFi = "Testiyliopisto", NameEn = "Test University",
+            NameSv = "Testuniversitet", SourceId = Source
         });
+        await InsertAsync(db,
+            new DimOrganization
+            {
+                Id = RecognizedUnit, DimOrganizationBroader = Recognized, DimSectorid = Absent,
+                DimRegisteredDataSourceId = Absent, OrganizationId = "ORG-102",
+                LocalOrganizationUnitId = "UNIT-102", NameFi = "Testiyksikko",
+                NameEn = "Test Unit", NameSv = "Testenhet", SourceId = Source
+            },
+            new DimOrganization
+            {
+                Id = RecognizedSubUnit, DimOrganizationBroader = RecognizedUnit, DimSectorid = Absent,
+                DimRegisteredDataSourceId = Absent, OrganizationId = "ORG-103",
+                LocalOrganizationUnitId = "UNIT-103", NameFi = "Testiosasto",
+                NameEn = "Test Department", NameSv = "Testavdelning", SourceId = Source
+            }
+        );
         await InsertAsync(db,
             new DimIdentifierlessOrganization { Id = Absent, SourceId = Source },
             new DimIdentifierlessOrganization
             {
                 Id = Identifierless, NameFi = "Testilaboratorio", NameEn = "Test Laboratory",
                 NameUnd = "Lab alias", SourceId = Source
-            });
+            },
+            new DimIdentifierlessOrganization
+            {
+                Id = IdentifierlessChild, NameFi = "Testiyksilöimätön yksikkö",
+                NameEn = "Test Identifierless Unit", SourceId = Source
+            }
+        );
         await InsertAsync(db,
             new DimIdentifierlessDatum { Id = Absent, DimOrganizationId = Absent, SourceId = Source },
             new DimIdentifierlessDatum
             {
                 Id = Identifierless, DimOrganizationId = Absent, Type = "organization",
                 ValueFi = "Testilaboratorio", ValueEn = "Test Laboratory", ValueUnd = "Lab alias", SourceId = Source
-            });
+            },
+            new DimIdentifierlessDatum
+            {
+                Id = IdentifierlessChild, DimOrganizationId = Absent, Type = "organization",
+                ValueFi = "Testiyksilöimätön yksikkö", ValueEn = "Test Identifierless Unit", SourceId = Source
+            }
+        );
         await db.Database.ExecuteSqlRawAsync("""
             SET IDENTITY_INSERT dbo.fact_organization_general ON;
             INSERT dbo.fact_organization_general
                 (id, dim_organization_id, dim_identifierless_organization_id, parent_org_general_id, source_id)
-                VALUES (-1, -1, -1, -1, 'system-test-v1');
+                VALUES (-1, -1, -1, -1, 'system-test-v2');
             SET IDENTITY_INSERT dbo.fact_organization_general OFF;
             """);
-        await InsertAsync(db, new FactOrganizationGeneral
-        {
-            Id = RecognizedBridge, DimOrganizationId = Recognized, DimIdentifierlessOrganizationId = Absent,
-            ParentOrgGeneralId = Absent, SourceId = Source
-        });
-        await InsertAsync(db, new FactOrganizationGeneral
-        {
-            Id = IdentifierlessBridge, DimOrganizationId = Absent, DimIdentifierlessOrganizationId = Identifierless,
-            ParentOrgGeneralId = Absent, SourceId = Source
-        });
+        await InsertAsync(db,
+            new FactOrganizationGeneral
+            {
+                Id = RecognizedBridge, DimOrganizationId = Recognized, DimIdentifierlessOrganizationId = Absent,
+                ParentOrgGeneralId = Absent, SourceId = Source
+            },
+            new FactOrganizationGeneral
+            {
+                Id = RecognizedUnitBridge, DimOrganizationId = RecognizedUnit, DimIdentifierlessOrganizationId = Absent,
+                ParentOrgGeneralId = RecognizedBridge, SourceId = Source
+            },
+            new FactOrganizationGeneral
+            {
+                Id = IdentifierlessBridge, DimOrganizationId = Absent, DimIdentifierlessOrganizationId = Identifierless,
+                ParentOrgGeneralId = RecognizedUnitBridge, SourceId = Source
+            },
+            new FactOrganizationGeneral
+            {
+                Id = IdentifierlessChildBridge, DimOrganizationId = Absent,
+                DimIdentifierlessOrganizationId = IdentifierlessChild, ParentOrgGeneralId = IdentifierlessBridge,
+                SourceId = Source
+            }
+        );
         await InsertAsync(db, new DimReferencedatum
         {
             Id = Role, DimReferencedataId = Absent, CodeScheme = "actor_role", CodeValue = "creator",
             NameEn = "Creator", NameFi = "Tekija", SourceId = Source, SourceDescription = "System test"
+        }, new DimReferencedatum
+        {
+            Id = SecondaryRole, DimReferencedataId = Absent, CodeScheme = "actor_role", CodeValue = "coauthor",
+            NameEn = "Coauthor", NameFi = "Kanssatekija", SourceId = Source, SourceDescription = "System test"
+        }, new DimReferencedatum
+        {
+            Id = BridgeOnlyRole, DimReferencedataId = Absent, CodeScheme = "actor_role", CodeValue = "contributor",
+            NameEn = "Contributor", NameFi = "Avustaja", SourceId = Source, SourceDescription = "System test"
         });
         await InsertAsync(db, new DimKnownPerson { Id = Absent, DimRegisteredDataSourceId = Absent, SourceId = Source });
-        await InsertAsync(db, Name(Absent, null), Name(Person, "Synthetic Person"));
+        await InsertAsync(db, Name(Absent, null), Name(Person, "Synthetic Person"), Name(Coauthor, "Synthetic Coauthor"));
         await InsertAsync(db, new DimDate { Id = Absent, Year = -1, Month = -1, Day = -1, SourceId = Source });
         await InsertAsync(db, new DimGeo { Id = Absent, CountryId = "-1", CountryFi = "", SourceId = Source });
         await InsertAsync(db, new DimNewsFeed { Id = Absent, SourceId = Source });
@@ -112,14 +212,23 @@ internal static class DatasetFixture
         {
             Id = Absent, ResponsibleOrganizationId = Absent, DimStartDate = Absent, DimEndDate = Absent,
             DimRegisteredDataSourceId = Absent, SourceId = Source
+        }, new DimInfrastructure
+        {
+            Id = Infrastructure, LocalIdentifier = "synthetic-infrastructure", Acronym = "STI",
+            ResponsibleOrganizationId = Recognized, DimStartDate = Absent, DimEndDate = Absent,
+            DimRegisteredDataSourceId = Absent, SourceId = Source
         });
         await InsertAsync(db, new DimService
         {
             Id = Absent, DimInfrastructureId = Absent, StartDate = Absent, EndDate = Absent, SourceId = Source
+        }, new DimService
+        {
+            Id = Service, LocalIdentifier = "synthetic-service", DimInfrastructureId = Infrastructure,
+            StartDate = Absent, EndDate = Absent, SourceId = Source
         });
-        // Positive publication/funding rows satisfy the production database preflight;
-        // only the dataset alias is configured for this spike.
-        await InsertAsync(db, Publication(Absent), Publication(1));
+        // Positive publication/funding rows satisfy the production database preflight.
+        await InsertAsync(db, Publication(Absent), Publication(1), Publication(2));
+        await InsertAsync(db, Publication(3, 2, "ORG-101"));
         await InsertAsync(db, new DimCallProgramme
         {
             Id = 1, DimDateIdDue = Absent, DimDateIdOpen = Absent, DimRegisteredDataSourceId = Absent, SourceId = Source
@@ -131,8 +240,8 @@ internal static class DatasetFixture
                  dim_call_programme_id, dim_geo_id, dim_type_of_funding_id, dim_funding_decision_id_parent_decision,
                  amount_in_EUR, dim_registered_data_source_id, source_id)
             VALUES
-                (-1, -1, -1, -1, -1, 1, -1, -1, -1, 0, -1, 'system-test-v1'),
-                (1, -1, -1, -1, -1, 1, -1, -1, -1, 0, -1, 'system-test-v1');
+                (-1, -1, -1, -1, -1, 1, -1, -1, -1, 0, -1, 'system-test-v2'),
+                (1, -1, -1, -1, -1, 1, -1, -1, -1, 0, -1, 'system-test-v2');
             SET IDENTITY_INSERT dbo.dim_funding_decision OFF;
             """);
         await InsertAsync(db,
@@ -148,25 +257,55 @@ internal static class DatasetFixture
             DescriptiveItemLanguage = "en", DimResearchProjectId = Absent, DimRegisteredDataSourceId = Absent,
             DimPublicationId = Absent, DimResearchDatasetId = Dataset, DimInfrastructureId = Absent,
             DimServiceId = Absent, DimResearchDataCatalogId = Absent, SourceId = Source
+        }, new DimDescriptiveItem
+        {
+            Id = 802, DimStartDate = Absent, DescriptiveItem = "Synthetic infrastructure",
+            DescriptiveItemType = "name", DescriptiveItemLanguage = "en",
+            DimResearchProjectId = Absent, DimRegisteredDataSourceId = Absent, DimPublicationId = Absent,
+            DimResearchDatasetId = Absent, DimInfrastructureId = Infrastructure,
+            DimServiceId = Absent, DimResearchDataCatalogId = Absent, SourceId = Source
+        }, new DimDescriptiveItem
+        {
+            Id = 803, DimStartDate = Absent, DescriptiveItem = "Synthetic service",
+            DescriptiveItemType = "name", DescriptiveItemLanguage = "en",
+            DimResearchProjectId = Absent, DimRegisteredDataSourceId = Absent, DimPublicationId = Absent,
+            DimResearchDatasetId = Absent, DimInfrastructureId = Absent,
+            DimServiceId = Service, DimResearchDataCatalogId = Absent, SourceId = Source
         });
+        // The scaffolded contribution key omits the bridge ID, so bridge-only rows need distinct roles.
         await db.AddRangeAsync(
             Contribution(1, Absent, Absent, Absent, Person, Absent),
             Contribution(Absent, Dataset, Recognized, Absent, Absent, RecognizedBridge),
             Contribution(Absent, Dataset, Absent, Identifierless, Absent, IdentifierlessBridge),
-            Contribution(Absent, Dataset, Absent, Absent, Person, Absent));
+            Contribution(Absent, Dataset, Absent, Absent, Person, Absent),
+            Contribution(Absent, Dataset, Absent, Absent, Absent, RecognizedBridge),
+            Contribution(Absent, Dataset, Absent, Absent, Absent, RecognizedUnitBridge, role: SecondaryRole),
+            Contribution(Absent, Dataset, Absent, Absent, Absent, IdentifierlessChildBridge, role: BridgeOnlyRole),
+            Contribution(2, Absent, Recognized, Absent, Absent, RecognizedBridge, "publication_organization"),
+            Contribution(2, Absent, RecognizedUnit, Absent, Absent, RecognizedUnitBridge, "publication_organization_unit"),
+            Contribution(2, Absent, Recognized, Absent, Person, RecognizedBridge, "publication_author_organization"),
+            Contribution(2, Absent, RecognizedUnit, Absent, Person, RecognizedUnitBridge, "publication_author_organization_unit"),
+            Contribution(3, Absent, RecognizedUnit, Absent, Coauthor, RecognizedUnitBridge, "publication_author_organization_unit"),
+            Contribution(Absent, Absent, Recognized, Absent, Absent, RecognizedBridge,
+                "organization_participate_infrastructure", infrastructureId: Infrastructure),
+            Contribution(Absent, Absent, Absent, Identifierless, Absent, IdentifierlessBridge,
+                "organization_participate_infrastructure", infrastructureId: Infrastructure));
         await db.SaveChangesAsync();
         await transaction.CommitAsync();
     }
 
     private static DimName Name(int id, string? name) => new()
     {
-        Id = id, FullName = name, DimKnownPersonIdConfirmedIdentity = Absent,
+        Id = id, FullName = name, FirstNames = id == Person ? "Synthetic" : id == Coauthor ? "Synthetic" : null,
+        LastName = id == Person ? "Person" : id == Coauthor ? "Coauthor" : null,
+        DimKnownPersonIdConfirmedIdentity = Absent,
         DimRegisteredDataSourceId = Absent, SourceId = Source
     };
 
-    private static DimPublication Publication(int id) => new()
+    private static DimPublication Publication(int id, int? parentId = null, string organizationId = "-1") => new()
     {
-        Id = id, PublicationId = $"synthetic-publication-{id}", PublicationOrgId = "-1",
+        Id = id, PublicationId = $"synthetic-publication-{id}", PublicationOrgId = organizationId,
+        DimPublicationId = parentId,
         PublicationName = "Preflight publication", AuthorsText = "Synthetic Person", SourceId = Source,
         PublicationStatusCode = Absent, PublicationCountryCode = Absent, PublicationTypeCode = Absent,
         InternationalPublication = Absent, LanguageCode = Absent, LicenseCode = Absent, ThesisTypeCode = Absent,
@@ -176,12 +315,12 @@ internal static class DatasetFixture
     };
 
     private static FactContribution Contribution(int publication, int dataset, int organization, int legacy,
-        int person, int bridge) => new()
+        int person, int bridge, string type = "creator", int role = Role, int infrastructureId = Absent) => new()
     {
         DimPublicationId = publication, DimResearchDatasetId = dataset,
         DimOrganizationId = organization, DimIdentifierlessDataId = legacy, DimNameId = person,
-        FactOrganizationGeneralId = bridge, DimReferencedataActorRoleId = Role, ContributionType = "creator",
-        DimFundingDecisionId = Absent, DimDateId = Absent, DimGeoId = Absent, DimInfrastructureId = Absent,
+        FactOrganizationGeneralId = bridge, DimReferencedataActorRoleId = role, ContributionType = type,
+        DimFundingDecisionId = Absent, DimDateId = Absent, DimGeoId = Absent, DimInfrastructureId = infrastructureId,
         DimNewsFeedId = Absent, DimResearchDataCatalogId = Absent, DimResearchActivityId = Absent,
         DimResearchCommunityId = Absent, DimResearchProjectId = Absent, SourceId = Source
     };

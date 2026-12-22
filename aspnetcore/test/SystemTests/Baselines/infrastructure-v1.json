@@ -1,0 +1,40 @@
+[
+  {
+    "infraName": [
+      {
+        "textContent": "Synthetic infrastructure",
+        "textLanguage": "en"
+      }
+    ],
+    "infraAcronym": "STI",
+    "infraResponsibleOrganization": {
+      "organizationName": {
+        "fi": "Testiyliopisto",
+        "sv": "Testuniversitet",
+        "en": "Test University"
+      },
+      "organizationIdentifier": []
+    },
+    "infraParticipatingOrganizations": [
+      {
+        "organizationName": {
+          "fi": "Testiyliopisto",
+          "sv": "Testuniversitet",
+          "en": "Test University"
+        },
+        "organizationIdentifier": []
+      }
+    ],
+    "infraServices": [
+      {
+        "serviceName": [
+          {
+            "textContent": "Synthetic service",
+            "textLanguage": "en"
+          }
+        ],
+        "serviceObtain": []
+      }
+    ]
+  }
+]
