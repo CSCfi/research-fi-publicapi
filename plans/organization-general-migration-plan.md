@@ -291,6 +291,8 @@ Phases are sequential; phase 1 is a prerequisite for implementation.
 
 ## Local system test with Docker or Podman
 
+Run the dataset spike using the [local system test README](../aspnetcore/test/SystemTests/README.md).
+
 **Feasibility:** no database dump is needed. The SQL Server provider can
 generate tables, indexes and foreign keys from the scaffolded
 [`ApiDbContext`](../aspnetcore/src/DatabaseContext/ApiDbContext.cs). It cannot

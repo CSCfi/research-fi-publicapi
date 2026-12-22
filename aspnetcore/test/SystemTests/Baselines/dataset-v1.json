@@ -1,0 +1,39 @@
+[
+  {
+    "id": "synthetic-dataset",
+    "nameEn": "Synthetic dataset",
+    "created": "2024-01-02T00:00:00",
+    "contributors": [
+      {
+        "organization": {
+          "nameFi": "Testilaboratorio",
+          "nameEn": "Test Laboratory",
+          "nameVariants": "Lab alias"
+        },
+        "person": {},
+        "role": { "code": "creator", "nameFi": "Tekija", "nameEn": "Creator" }
+      },
+      {
+        "person": { "name": "Synthetic Person" },
+        "role": { "code": "creator", "nameFi": "Tekija", "nameEn": "Creator" }
+      },
+      {
+        "organization": {
+          "id": "101",
+          "nameFi": "Testiyliopisto",
+          "nameEn": "Test University",
+          "nameSv": "Testuniversitet"
+        },
+        "person": {},
+        "role": { "code": "creator", "nameFi": "Tekija", "nameEn": "Creator" }
+      }
+    ],
+    "fairDataUrl": "https://etsin.fairdata.fi/dataset/synthetic-dataset",
+    "isLatestVersion": true,
+    "researchfiUrl": {
+      "fi": "https://tiedejatutkimus.fi/fi/results/dataset/synthetic-dataset",
+      "sv": "https://forskning.fi/sv/results/dataset/synthetic-dataset",
+      "en": "https://research.fi/en/results/dataset/synthetic-dataset"
+    }
+  }
+]
