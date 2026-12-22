@@ -317,7 +317,12 @@ aspnetcore/test/SystemTests/
 ```
 
 Keep the project opt-in so ordinary test runs do not require a container
-runtime. Use fully qualified, pinned official SQL Server and Elasticsearch
+runtime. Do not execute it in GitHub workflows. Keep `SystemTests.csproj` out of
+[`PublicApi.sln`](../aspnetcore/PublicApi.sln), because the
+[.NET workflow](../.github/workflows/dotnet.yml) runs solution-wide
+`dotnet test` from `aspnetcore/`; run it locally by explicit project path.
+Because the solution build will not compile it, run it before merging changes
+to code or fixtures it covers. Use fully qualified, pinned official SQL Server and Elasticsearch
 image references directly from Compose to avoid registry resolution differences;
 add a Dockerfile only if a tested image customization becomes necessary.
 Ignore the project-local `compose/.env` file and supply local credentials at
@@ -350,7 +355,7 @@ Elasticsearch host settings when the containers run in a VM.
    Verify SQL Server on the developers' CPU architecture first: official
    SQL Server Linux containers target x86-64; Apple Silicon emulation may
    be unreliable and is not supported by Microsoft. If it cannot run
-   reliably, use an x86-64 runner for the same setup, not SQLite.
+   reliably, use a local or self-managed x86-64 machine for the same setup, not SQLite.
 2. Seed one dataset with a small deterministic fixture: recognized and
    identifierless contributions and a no-organization case. Use fixed IDs,
    timestamps and translations, realistic dimension and relationship rows,
@@ -411,8 +416,8 @@ unverified.
   bridge. Identical output from dual-populated data does not prove the
   candidate switched reads.
 - Document one repeatable entry point for setup, comparison and teardown.
-  Keep the system test opt-in for local and agent use; add a separate CI
-  job only after it is reliable on a supported runner. The same setup can
+  Keep the system test opt-in for local and agent use and out of GitHub
+  workflows. The same setup can
   leave containers running for interactive development when explicitly
   requested; ordinary runs clean up only their own project and volumes.
 
