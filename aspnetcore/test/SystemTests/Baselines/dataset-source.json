@@ -1,0 +1,38 @@
+{
+  "ExportSortId": 701,
+  "Id": "synthetic-dataset",
+  "NameEn": "Synthetic dataset",
+  "Created": "2024-01-02T00:00:00",
+  "Contributors": [
+    {
+      "Organization": {
+        "NameFi": "Testilaboratorio",
+        "NameEn": "Test Laboratory",
+        "NameVariants": "Lab alias"
+      },
+      "Person": {},
+      "Role": { "Code": "creator", "NameFi": "Tekija", "NameEn": "Creator" }
+    },
+    {
+      "Person": { "Name": "Synthetic Person" },
+      "Role": { "Code": "creator", "NameFi": "Tekija", "NameEn": "Creator" }
+    },
+    {
+      "Organization": {
+        "Id": "101",
+        "Pids": [],
+        "NameFi": "Testiyliopisto",
+        "NameEn": "Test University",
+        "NameSv": "Testuniversitet"
+      },
+      "Person": {},
+      "Role": { "Code": "creator", "NameFi": "Tekija", "NameEn": "Creator" }
+    }
+  ],
+  "IsLatestVersion": true,
+  "ResearchfiUrl": {
+    "Fi": "https://tiedejatutkimus.fi/fi/results/dataset/synthetic-dataset",
+    "Sv": "https://forskning.fi/sv/results/dataset/synthetic-dataset",
+    "En": "https://research.fi/en/results/dataset/synthetic-dataset"
+  }
+}

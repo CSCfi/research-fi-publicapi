@@ -1,0 +1,12 @@
+[
+  {
+    "id": "synthetic-dataset",
+    "nameEn": "Synthetic dataset",
+    "isLatestVersion": true,
+    "researchfiUrl": {
+      "fi": "https://tiedejatutkimus.fi/fi/results/dataset/synthetic-dataset",
+      "sv": "https://forskning.fi/sv/results/dataset/synthetic-dataset",
+      "en": "https://research.fi/en/results/dataset/synthetic-dataset"
+    }
+  }
+]
