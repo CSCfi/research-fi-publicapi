@@ -272,15 +272,11 @@ internal static class DatasetFixture
             DimResearchDatasetId = Absent, DimInfrastructureId = Absent,
             DimServiceId = Service, DimResearchDataCatalogId = Absent, SourceId = Source
         });
-        // The scaffolded contribution key omits the bridge ID, so bridge-only rows need distinct roles.
         await db.AddRangeAsync(
             Contribution(1, Absent, Absent, Absent, Person, Absent),
             Contribution(Absent, Dataset, Recognized, Absent, Absent, RecognizedBridge),
             Contribution(Absent, Dataset, Absent, Identifierless, Absent, IdentifierlessBridge),
             Contribution(Absent, Dataset, Absent, Absent, Person, Absent),
-            Contribution(Absent, Dataset, Absent, Absent, Absent, RecognizedBridge),
-            Contribution(Absent, Dataset, Absent, Absent, Absent, RecognizedUnitBridge, role: SecondaryRole),
-            Contribution(Absent, Dataset, Absent, Absent, Absent, IdentifierlessChildBridge, role: BridgeOnlyRole),
             Contribution(2, Absent, Recognized, Absent, Absent, RecognizedBridge, "publication_organization"),
             Contribution(2, Absent, RecognizedUnit, Absent, Absent, RecognizedUnitBridge, "publication_organization_unit"),
             Contribution(2, Absent, Recognized, Absent, Person, RecognizedBridge, "publication_author_organization"),
@@ -292,6 +288,53 @@ internal static class DatasetFixture
                 "organization_participate_infrastructure", infrastructureId: Infrastructure));
         await db.SaveChangesAsync();
         await transaction.CommitAsync();
+    }
+
+    public static async Task SeedBridgeOnlyRepositoryCasesAsync(string connectionString)
+    {
+        await using var db = new ApiDbContext(new DbContextOptionsBuilder<ApiDbContext>()
+            .UseSqlServer(connectionString, options => options.CommandTimeout(60)).Options);
+
+        await InsertAsync(db, Publication(4), Publication(5, 4, "ORG-102"));
+        await InsertAsync(db, new DimInfrastructure
+        {
+            Id = 1002, LocalIdentifier = "bridge-test-infrastructure", Acronym = "BTI",
+            ResponsibleOrganizationId = Recognized, DimStartDate = Absent, DimEndDate = Absent,
+            DimRegisteredDataSourceId = Absent, SourceId = Source
+        });
+        await InsertAsync(db, new DimService
+        {
+            Id = 1102, LocalIdentifier = "bridge-test-service", DimInfrastructureId = 1002,
+            StartDate = Absent, EndDate = Absent, SourceId = Source
+        });
+        await InsertAsync(db, new DimDescriptiveItem
+        {
+            Id = 804, DimStartDate = Absent, DescriptiveItem = "Bridge test infrastructure",
+            DescriptiveItemType = "name", DescriptiveItemLanguage = "en",
+            DimResearchProjectId = Absent, DimRegisteredDataSourceId = Absent, DimPublicationId = Absent,
+            DimResearchDatasetId = Absent, DimInfrastructureId = 1002,
+            DimServiceId = Absent, DimResearchDataCatalogId = Absent, SourceId = Source
+        }, new DimDescriptiveItem
+        {
+            Id = 805, DimStartDate = Absent, DescriptiveItem = "Bridge test service",
+            DescriptiveItemType = "name", DescriptiveItemLanguage = "en",
+            DimResearchProjectId = Absent, DimRegisteredDataSourceId = Absent, DimPublicationId = Absent,
+            DimResearchDatasetId = Absent, DimInfrastructureId = Absent,
+            DimServiceId = 1102, DimResearchDataCatalogId = Absent, SourceId = Source
+        });
+
+        // The scaffolded contribution key omits the bridge ID, so bridge-only rows need distinct roles.
+        await db.AddRangeAsync(
+            Contribution(Absent, Dataset, Absent, Absent, Absent, RecognizedUnitBridge, role: SecondaryRole),
+            Contribution(Absent, Dataset, Absent, Absent, Absent, IdentifierlessChildBridge, role: BridgeOnlyRole),
+            Contribution(4, Absent, Absent, Absent, Absent, RecognizedBridge, "publication_organization", Role),
+            Contribution(4, Absent, Absent, Absent, Absent, RecognizedUnitBridge, "publication_organization_unit", SecondaryRole),
+            Contribution(4, Absent, Absent, Absent, Person, RecognizedUnitBridge, "publication_author_organization_unit", BridgeOnlyRole),
+            Contribution(Absent, Absent, Absent, Absent, Absent, RecognizedUnitBridge,
+                "organization_participate_infrastructure", infrastructureId: 1002),
+            Contribution(Absent, Absent, Absent, Identifierless, Absent, IdentifierlessBridge,
+                "organization_participate_infrastructure", role: SecondaryRole, infrastructureId: 1002));
+        await db.SaveChangesAsync();
     }
 
     private static DimName Name(int id, string? name) => new()
@@ -331,10 +374,24 @@ internal static class DatasetFixture
         var table = db.GetService<ISqlGenerationHelper>().DelimitIdentifier(entity.GetTableName()!, entity.GetSchema());
         // SQL Server does not allow parameters for identifiers; the table comes from the EF model and is quoted.
 #pragma warning disable EF1003
-        await db.Database.ExecuteSqlRawAsync("SET IDENTITY_INSERT " + table + " ON");
-        db.AddRange(rows);
-        await db.SaveChangesAsync();
-        await db.Database.ExecuteSqlRawAsync("SET IDENTITY_INSERT " + table + " OFF");
+        await db.Database.OpenConnectionAsync();
+        try
+        {
+            await db.Database.ExecuteSqlRawAsync("SET IDENTITY_INSERT " + table + " ON");
+            try
+            {
+                db.AddRange(rows);
+                await db.SaveChangesAsync();
+            }
+            finally
+            {
+                await db.Database.ExecuteSqlRawAsync("SET IDENTITY_INSERT " + table + " OFF");
+            }
+        }
+        finally
+        {
+            await db.Database.CloseConnectionAsync();
+        }
 #pragma warning restore EF1003
         db.ChangeTracker.Clear();
     }

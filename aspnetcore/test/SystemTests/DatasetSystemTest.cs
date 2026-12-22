@@ -4,7 +4,11 @@ using System.Security.Claims;
 using System.Text.Encodings.Web;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using AutoMapper;
+using CSC.PublicApi.DatabaseContext;
 using CSC.PublicApi.Interface;
+using CSC.PublicApi.Repositories;
+using CSC.PublicApi.Repositories.Maps;
 using CSC.PublicApi.Service.Models.ResearchDataset;
 using CSC.PublicApi.SystemTests.Fixtures;
 using Microsoft.AspNetCore.Authentication;
@@ -13,6 +17,8 @@ using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Data.SqlClient;
 using Microsoft.Extensions.Configuration;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
@@ -42,7 +48,6 @@ public sealed class DatasetSystemTest(ITestOutputHelper output)
         {
             var connectionString = await stack.StartAsync();
             await DatasetFixture.SeedAsync(connectionString);
-            await AssertBridgeOnlyContributionsAsync(connectionString);
             var indexAliases = CreateIndexAliases(stack);
             await RunIndexerAsync(stack, connectionString, indexAliases);
 
@@ -94,6 +99,10 @@ public sealed class DatasetSystemTest(ITestOutputHelper output)
 
             var acronymFilteredInfrastructures = await ReadJsonAsync(client, "/v1/infrastructures?infraAcronym=STI");
             Assert.Equal("STI", Assert.Single(acronymFilteredInfrastructures.AsArray())!["infraAcronym"]!.GetValue<string>());
+
+            await DatasetFixture.SeedBridgeOnlyRepositoryCasesAsync(connectionString);
+            await AssertBridgeOnlyContributionsAsync(connectionString);
+            await AssertBridgeRepositoryReadsAsync(connectionString);
         }
         catch (Exception ex)
         {
@@ -124,15 +133,6 @@ public sealed class DatasetSystemTest(ITestOutputHelper output)
         Assert.Collection(rows,
             row =>
             {
-                Assert.Equal(301, row.BridgeId);
-                Assert.Equal(-1, row.ParentBridgeId);
-                Assert.Equal("ORG-101", row.RecognizedId);
-                Assert.Null(row.IdentifierlessName);
-                Assert.Null(row.ParentRecognizedId);
-                Assert.Null(row.ParentIdentifierlessName);
-            },
-            row =>
-            {
                 Assert.Equal(302, row.BridgeId);
                 Assert.Equal(301, row.ParentBridgeId);
                 Assert.Equal("ORG-102", row.RecognizedId);
@@ -149,6 +149,73 @@ public sealed class DatasetSystemTest(ITestOutputHelper output)
                 Assert.Null(row.ParentRecognizedId);
                 Assert.Equal("Test Laboratory", row.ParentIdentifierlessName);
             });
+    }
+
+    private static async Task AssertBridgeRepositoryReadsAsync(string connectionString)
+    {
+        var mapperConfiguration = new MapperConfiguration(configuration =>
+            configuration.AddMaps(typeof(ResearchDatasetProfile).Assembly));
+        var mapper = mapperConfiguration.CreateMapper();
+        using var organizationCache = new MemoryCache(new MemoryCacheOptions());
+        await using var db = new ApiDbContext(new DbContextOptionsBuilder<ApiDbContext>()
+            .UseSqlServer(connectionString, options => options.CommandTimeout(60)).Options);
+
+        var organizationRepository = new OrganizationCacheRepository(db, mapper);
+        foreach (var organization in await organizationRepository.GetAllAsync())
+            organizationCache.Set(MemoryCacheKeys.OrganizationById(organization.Id), organization);
+
+        var datasetRepository = new ResearchDatasetIndexRepository(db, mapper, organizationCache);
+        var datasetQuery = ((IIndexRepository<ResearchDataset>)datasetRepository).GetAll();
+        var datasetQuerySql = datasetQuery.ToQueryString();
+        var datasets = await datasetQuery.ToListAsync();
+        var dataset = Assert.Single(datasets, item => item.DatabaseId == 701);
+        datasetRepository.PerformInMemoryOperation(dataset);
+
+        var publicationRepository = new PublicationIndexRepository(db, mapper, organizationCache);
+        var publicationQuery = ((IIndexRepository<PublicationModel>)publicationRepository).GetAll();
+        var publicationQuerySql = publicationQuery.ToQueryString();
+        var publications = await publicationQuery.ToListAsync();
+        var publication = Assert.Single(publications, item => item.Id == "synthetic-publication-4");
+        publicationRepository.PerformInMemoryOperation(publication);
+
+        var infrastructureRepository = new InfrastructureIndexRepository(db, mapper, organizationCache);
+        var infrastructureQuery = ((IIndexRepository<InfrastructureModel>)infrastructureRepository).GetAll();
+        var infrastructureQuerySql = infrastructureQuery.ToQueryString();
+        var infrastructures = await infrastructureQuery.ToListAsync();
+        var infrastructure = Assert.Single(infrastructures, item => item.ExportSortId == 1002);
+        infrastructureRepository.PerformInMemoryOperation(infrastructure);
+
+        var serviceRepository = new InfrastructureServiceIndexRepository(db, mapper, organizationCache);
+        var serviceQuery = ((IIndexRepository<InfrastructureServiceModel>)serviceRepository).GetAll();
+        var services = await serviceQuery.ToListAsync();
+        var service = Assert.Single(services, item => item.ExportSortId == 1102);
+        serviceRepository.PerformInMemoryOperation(service);
+
+        var datasetUnit = Assert.Single(dataset.Contributors!,
+            contributor => contributor.Organization?.Id == "102");
+        Assert.Equal("Coauthor", datasetUnit.Role?.NameEn);
+        var datasetIdentifierlessChild = Assert.Single(dataset.Contributors!,
+            contributor => contributor.Organization?.NameEn == "Test Identifierless Unit");
+        Assert.Equal("Contributor", datasetIdentifierlessChild.Role?.NameEn);
+
+        var mainOrganization = Assert.Single(publication.Organizations!);
+        Assert.Equal("ORG-101", mainOrganization.Id);
+        Assert.Equal("UNIT-102", Assert.Single(mainOrganization.Units!).Id);
+        var author = Assert.Single(publication.Authors!);
+        var authorOrganization = Assert.Single(author.Organizations!);
+        Assert.Equal("ORG-101", authorOrganization.Id);
+        Assert.Equal("UNIT-102", Assert.Single(authorOrganization.UnitIds!));
+        Assert.Equal("synthetic-publication-5", Assert.Single(publication.OrgPublicationIDs!));
+        Assert.Equal("ORG-102",
+            Assert.Single(publication.OrganizationPartsOfCoPublication!).Organization!.Id);
+
+        var infrastructureParticipant = Assert.Single(infrastructure.InfraParticipatingOrganizations!);
+        Assert.Equal("Test Unit", infrastructureParticipant.OrganizationName!.En);
+        var serviceParticipant = Assert.Single(service.IsPartOfInfrastructure!.InfraParticipatingOrganizations!);
+        Assert.Equal("Test Unit", serviceParticipant.OrganizationName!.En);
+
+        foreach (var sql in new[] { datasetQuerySql, publicationQuerySql, infrastructureQuerySql })
+            Assert.Contains("fact_organization_general", sql, StringComparison.OrdinalIgnoreCase);
     }
 
     private static Dictionary<string, string> CreateIndexAliases(LocalStack stack) => new()
