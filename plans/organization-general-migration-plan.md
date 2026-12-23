@@ -276,6 +276,18 @@ to the preceding section when resolved.
   and candidate side-by-side comparison, is complete. Deploy and reindex
   through devel and production with the documented monitoring and rollback
   safeguards.
+  - [x] On 2026-12-23, compared old and new devel JSON exports of funding
+    calls/decisions, infrastructures, services, publications and datasets
+    (all with the same file sets). Only research datasets differed: 272
+    contributors in 75 datasets whose identifierless organization has a
+    recognized bridge parent lost the parent (legacy
+    `DimIdentifierlessData.DimOrganization`) and showed the unit name
+    instead. Fixed by resolving the bridge parent's recognized organization
+    before the identifierless one. Other differences only reorder arrays
+    without SQL ordering (publication units/ISBNs, infrastructure fields of
+    science). The synthetic fixture had missed this because its legacy and
+    bridge rows disagreed; `system-test-v3` makes them agree and checks it.
+  - [ ] Re-export research datasets in devel with the fix and compare again.
 
 1. **Confirm data migration rules.** Resolve the decisions above, identify
    affected reads, and document how existing outputs are preserved. These
@@ -438,6 +450,13 @@ local gate; native x86-64 Docker and Podman verification are out of scope.
   headers, including V1 filters, pagination and exports and V2 dataset
   filters. The candidate's bridge-only probes passed and confirmed bridge use
   in the executed SQL for all four affected repository paths.
+- [x] On 2026-12-23, after the devel comparison found a lost recognized parent
+  for dataset contributors, moved to fixture `system-test-v3`: the legacy
+  identifierless row now links to the same recognized parent as its bridge
+  row, a root identifierless organization without a recognized parent was
+  added, and the test asserts legacy and bridge rows agree. Baselines were
+  regenerated with legacy `4cce69b` source; only the dataset `_source` and V1
+  baselines changed. The test fails without the dataset fix and passes with it.
 
 **Migration gate:** the candidate matches the synthetic legacy baseline and
 proves bridge use. This is the verification gate for rollout. The fixture

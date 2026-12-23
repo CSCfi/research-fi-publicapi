@@ -15,10 +15,12 @@ internal static class DatasetFixture
     private const int RecognizedSubUnit = 103;
     private const int Identifierless = 201;
     private const int IdentifierlessChild = 202;
+    private const int IdentifierlessRoot = 203;
     private const int RecognizedBridge = 301;
     private const int RecognizedUnitBridge = 302;
     private const int IdentifierlessBridge = 303;
     private const int IdentifierlessChildBridge = 304;
+    private const int IdentifierlessRootBridge = 305;
     private const int Person = 401;
     private const int Coauthor = 402;
     private const int Role = 501;
@@ -26,7 +28,7 @@ internal static class DatasetFixture
     private const int BridgeOnlyRole = 503;
     private const int Infrastructure = 1001;
     private const int Service = 1101;
-    private const string Source = "system-test-v2";
+    private const string Source = "system-test-v3";
 
     internal sealed record BridgeResolution(
         int BridgeId,
@@ -68,6 +70,36 @@ internal static class DatasetFixture
         return (sql, await query.ToListAsync());
     }
 
+    // Real migrated data describes each organization identically in the legacy references and the bridge.
+    // A fixture that disagrees can make legacy baselines pass with code that ignores the bridge hierarchy.
+    public static async Task<List<string>> FindLegacyBridgeMismatchesAsync(string connectionString)
+    {
+        await using var db = new ApiDbContext(new DbContextOptionsBuilder<ApiDbContext>()
+            .UseSqlServer(connectionString, options => options.CommandTimeout(60)).Options);
+
+        var recognizedParents = await db.FactOrganizationGenerals.AsNoTracking()
+            .Where(bridge => bridge.Id != Absent && bridge.DimOrganizationId != Absent &&
+                             (bridge.DimOrganization.DimOrganizationBroader ?? Absent) != bridge.ParentOrgGeneral.DimOrganizationId)
+            .Select(bridge => $"Bridge {bridge.Id}: recognized parent {bridge.ParentOrgGeneral.DimOrganizationId} " +
+                              $"differs from legacy broader organization {bridge.DimOrganization.DimOrganizationBroader}")
+            .ToListAsync();
+
+        var contributions = await db.FactContributions.AsNoTracking()
+            .Where(contribution => contribution.FactOrganizationGeneralId != Absent &&
+                                   (contribution.DimOrganizationId != Absent || contribution.DimIdentifierlessDataId != Absent))
+            .Where(contribution => contribution.DimOrganizationId != Absent
+                ? contribution.FactOrganizationGeneral.DimOrganizationId != contribution.DimOrganizationId
+                : contribution.FactOrganizationGeneral.DimOrganizationId != Absent ||
+                  contribution.FactOrganizationGeneral.DimIdentifierlessOrganization.NameEn != contribution.DimIdentifierlessData.ValueEn ||
+                  contribution.FactOrganizationGeneral.ParentOrgGeneral.DimOrganizationId != contribution.DimIdentifierlessData.DimOrganizationId)
+            .Select(contribution => $"Contribution (organization {contribution.DimOrganizationId}, " +
+                                    $"identifierless data {contribution.DimIdentifierlessDataId}) " +
+                                    $"differs from bridge {contribution.FactOrganizationGeneralId}")
+            .ToListAsync();
+
+        return recognizedParents.Concat(contributions).ToList();
+    }
+
     public static async Task SeedAsync(string connectionString)
     {
         await using var db = new ApiDbContext(new DbContextOptionsBuilder<ApiDbContext>()
@@ -84,18 +116,18 @@ internal static class DatasetFixture
             ALTER TABLE dbo.dim_organization DROP CONSTRAINT FKdim_organi972074;
             SET IDENTITY_INSERT dbo.dim_organization ON;
             INSERT dbo.dim_organization (id, dim_sectorid, dim_registered_data_source_id, research_fi_visibility_limited, source_id)
-                VALUES (-1, -1, -1, 0, 'system-test-v2');
+                VALUES (-1, -1, -1, 0, 'system-test-v3');
             SET IDENTITY_INSERT dbo.dim_organization OFF;
             SET IDENTITY_INSERT dbo.dim_registered_data_source ON;
             INSERT dbo.dim_registered_data_source (id, dim_organization_id, name, source_id)
-                VALUES (-1, -1, 'System test', 'system-test-v2');
+                VALUES (-1, -1, 'System test', 'system-test-v3');
             SET IDENTITY_INSERT dbo.dim_registered_data_source OFF;
             ALTER TABLE dbo.dim_organization WITH CHECK ADD CONSTRAINT FKdim_organi972074
                 FOREIGN KEY (dim_registered_data_source_id) REFERENCES dbo.dim_registered_data_source (id);
 
             SET IDENTITY_INSERT dbo.dim_referencedata ON;
             INSERT dbo.dim_referencedata (id, dim_referencedata_id, code_scheme, code_value, source_id, source_description)
-                VALUES (-1, -1, '', '', 'system-test-v2', 'System test');
+                VALUES (-1, -1, '', '', 'system-test-v3', 'System test');
             SET IDENTITY_INSERT dbo.dim_referencedata OFF;
             """);
         await InsertAsync(db, new DimOrganization
@@ -131,26 +163,38 @@ internal static class DatasetFixture
             {
                 Id = IdentifierlessChild, NameFi = "Testiyksilöimätön yksikkö",
                 NameEn = "Test Identifierless Unit", SourceId = Source
+            },
+            new DimIdentifierlessOrganization
+            {
+                Id = IdentifierlessRoot, NameFi = "Testiryhma", NameEn = "Test Research Group",
+                NameUnd = "Group alias", SourceId = Source
             }
         );
+        // Legacy rows must describe the same hierarchy as the bridge rows below:
+        // a legacy recognized organization link equals the bridge's recognized parent.
         await InsertAsync(db,
             new DimIdentifierlessDatum { Id = Absent, DimOrganizationId = Absent, SourceId = Source },
             new DimIdentifierlessDatum
             {
-                Id = Identifierless, DimOrganizationId = Absent, Type = "organization",
+                Id = Identifierless, DimOrganizationId = RecognizedUnit, Type = "organization",
                 ValueFi = "Testilaboratorio", ValueEn = "Test Laboratory", ValueUnd = "Lab alias", SourceId = Source
             },
             new DimIdentifierlessDatum
             {
                 Id = IdentifierlessChild, DimOrganizationId = Absent, Type = "organization",
                 ValueFi = "Testiyksilöimätön yksikkö", ValueEn = "Test Identifierless Unit", SourceId = Source
+            },
+            new DimIdentifierlessDatum
+            {
+                Id = IdentifierlessRoot, DimOrganizationId = Absent, Type = "organization",
+                ValueFi = "Testiryhma", ValueEn = "Test Research Group", ValueUnd = "Group alias", SourceId = Source
             }
         );
         await db.Database.ExecuteSqlRawAsync("""
             SET IDENTITY_INSERT dbo.fact_organization_general ON;
             INSERT dbo.fact_organization_general
                 (id, dim_organization_id, dim_identifierless_organization_id, parent_org_general_id, source_id)
-                VALUES (-1, -1, -1, -1, 'system-test-v2');
+                VALUES (-1, -1, -1, -1, 'system-test-v3');
             SET IDENTITY_INSERT dbo.fact_organization_general OFF;
             """);
         await InsertAsync(db,
@@ -174,6 +218,11 @@ internal static class DatasetFixture
                 Id = IdentifierlessChildBridge, DimOrganizationId = Absent,
                 DimIdentifierlessOrganizationId = IdentifierlessChild, ParentOrgGeneralId = IdentifierlessBridge,
                 SourceId = Source
+            },
+            new FactOrganizationGeneral
+            {
+                Id = IdentifierlessRootBridge, DimOrganizationId = Absent,
+                DimIdentifierlessOrganizationId = IdentifierlessRoot, ParentOrgGeneralId = Absent, SourceId = Source
             }
         );
         await InsertAsync(db, new DimReferencedatum
@@ -240,8 +289,8 @@ internal static class DatasetFixture
                  dim_call_programme_id, dim_geo_id, dim_type_of_funding_id, dim_funding_decision_id_parent_decision,
                  amount_in_EUR, dim_registered_data_source_id, source_id)
             VALUES
-                (-1, -1, -1, -1, -1, 1, -1, -1, -1, 0, -1, 'system-test-v2'),
-                (1, -1, -1, -1, -1, 1, -1, -1, -1, 0, -1, 'system-test-v2');
+                (-1, -1, -1, -1, -1, 1, -1, -1, -1, 0, -1, 'system-test-v3'),
+                (1, -1, -1, -1, -1, 1, -1, -1, -1, 0, -1, 'system-test-v3');
             SET IDENTITY_INSERT dbo.dim_funding_decision OFF;
             """);
         await InsertAsync(db,
@@ -276,6 +325,7 @@ internal static class DatasetFixture
             Contribution(1, Absent, Absent, Absent, Person, Absent),
             Contribution(Absent, Dataset, Recognized, Absent, Absent, RecognizedBridge),
             Contribution(Absent, Dataset, Absent, Identifierless, Absent, IdentifierlessBridge),
+            Contribution(Absent, Dataset, Absent, IdentifierlessRoot, Absent, IdentifierlessRootBridge),
             Contribution(Absent, Dataset, Absent, Absent, Person, Absent),
             Contribution(2, Absent, Recognized, Absent, Absent, RecognizedBridge, "publication_organization"),
             Contribution(2, Absent, RecognizedUnit, Absent, Absent, RecognizedUnitBridge, "publication_organization_unit"),

@@ -51,6 +51,7 @@ public sealed class DatasetSystemTest(ITestOutputHelper output)
         {
             var connectionString = await stack.StartAsync();
             await DatasetFixture.SeedAsync(connectionString);
+            Assert.Empty(await DatasetFixture.FindLegacyBridgeMismatchesAsync(connectionString));
             var indexAliases = CreateIndexAliases(stack);
             await RunIndexerAsync(stack, connectionString, indexAliases);
 
@@ -83,7 +84,8 @@ public sealed class DatasetSystemTest(ITestOutputHelper output)
             AssertBaseline("dataset-v1", await ReadJsonAsync(client, "/v1/research-datasets"));
             AssertBaseline("dataset-v2", await ReadJsonAsync(client, "/v2/research-datasets"));
             AssertBaseline("dataset-v1", await ReadJsonAsync(client, "/v1/research-datasets?organizationId=101"));
-            AssertBaseline("dataset-v1", await ReadJsonAsync(client, "/v1/research-datasets?organizationName=Testilaboratorio"));
+            AssertBaseline("dataset-v1", await ReadJsonAsync(client, "/v1/research-datasets?organizationId=102"));
+            AssertBaseline("dataset-v1", await ReadJsonAsync(client, "/v1/research-datasets?organizationName=Testiryhma"));
             Assert.Empty((await ReadJsonAsync(client, "/v1/research-datasets?organizationId=999")).AsArray());
             AssertBaseline("dataset-v1", await ReadJsonAsync(client, "/v1/research-datasets-export"));
             AssertBaseline("publication-v1", await ReadJsonAsync(client, "/v1/publications"));
@@ -104,6 +106,7 @@ public sealed class DatasetSystemTest(ITestOutputHelper output)
             Assert.Equal("STI", Assert.Single(acronymFilteredInfrastructures.AsArray())!["infraAcronym"]!.GetValue<string>());
 
             await DatasetFixture.SeedBridgeOnlyRepositoryCasesAsync(connectionString);
+            Assert.Empty(await DatasetFixture.FindLegacyBridgeMismatchesAsync(connectionString));
             await AssertBridgeOnlyContributionsAsync(connectionString);
             await AssertBridgeRepositoryReadsAsync(connectionString);
         }
@@ -202,9 +205,15 @@ public sealed class DatasetSystemTest(ITestOutputHelper output)
         serviceRepository.PerformInMemoryOperation(service);
         AssertSqlUsesOrganizationBridge(sqlCapture);
 
-        var datasetUnit = Assert.Single(dataset.Contributors!,
-            contributor => contributor.Organization?.Id == "102");
-        Assert.Equal("Coauthor", datasetUnit.Role?.NameEn);
+        Assert.Single(dataset.Contributors!,
+            contributor => contributor.Organization?.Id == "102" && contributor.Role?.NameEn == "Coauthor");
+        var datasetIdentifierlessUnderRecognized = Assert.Single(dataset.Contributors!,
+            contributor => contributor.Organization?.Id == "102" && contributor.Role?.NameEn == "Creator");
+        Assert.Equal("Test Unit", datasetIdentifierlessUnderRecognized.Organization!.NameEn);
+        var datasetIdentifierlessRoot = Assert.Single(dataset.Contributors!,
+            contributor => contributor.Organization?.NameEn == "Test Research Group");
+        Assert.Null(datasetIdentifierlessRoot.Organization!.Id);
+        Assert.DoesNotContain(dataset.Contributors!, contributor => contributor.Organization?.NameEn == "Test Laboratory");
         var datasetIdentifierlessChild = Assert.Single(dataset.Contributors!,
             contributor => contributor.Organization?.NameEn == "Test Identifierless Unit");
         Assert.Equal("Contributor", datasetIdentifierlessChild.Role?.NameEn);
