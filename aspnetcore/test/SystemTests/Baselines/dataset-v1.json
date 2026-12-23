@@ -6,9 +6,19 @@
     "contributors": [
       {
         "organization": {
-          "nameFi": "Testilaboratorio",
-          "nameEn": "Test Laboratory",
-          "nameVariants": "Lab alias"
+          "id": "102",
+          "nameFi": "Testiyksikko",
+          "nameEn": "Test Unit",
+          "nameSv": "Testenhet"
+        },
+        "person": {},
+        "role": { "code": "creator", "nameFi": "Tekija", "nameEn": "Creator" }
+      },
+      {
+        "organization": {
+          "nameFi": "Testiryhma",
+          "nameEn": "Test Research Group",
+          "nameVariants": "Group alias"
         },
         "person": {},
         "role": { "code": "creator", "nameFi": "Tekija", "nameEn": "Creator" }

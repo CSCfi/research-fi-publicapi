@@ -121,6 +121,8 @@ public class ResearchDatasetProfile : Profile
             .ForMember(dst => dst.FactContribution_FactOrganizationGeneral_DimIdentifierlessOrganizationId, opt => opt.MapFrom(src => src.FactOrganizationGeneral.DimIdentifierlessOrganizationId))
             .ForMember(dst => dst.Organization_From_FactContribution_FactOrganizationGeneral_DimOrganization, opt => opt.MapFrom(src => src.FactOrganizationGeneral.DimOrganization))
             .ForMember(dst => dst.Organization_From_FactContribution_FactOrganizationGeneral_DimIdentifierlessOrganization, opt => opt.MapFrom(src => src.FactOrganizationGeneral.DimIdentifierlessOrganization))
+            .ForMember(dst => dst.FactContribution_FactOrganizationGeneral_ParentOrgGeneral_DimOrganizationId, opt => opt.MapFrom(src => src.FactOrganizationGeneral.ParentOrgGeneral.DimOrganizationId))
+            .ForMember(dst => dst.Organization_From_FactContribution_FactOrganizationGeneral_ParentOrgGeneral_DimOrganization, opt => opt.MapFrom(src => src.FactOrganizationGeneral.ParentOrgGeneral.DimOrganization))
             .ForMember(dst => dst.Person, opt => opt.MapFrom(src => src.DimName))
             .ForMember(dst => dst.Role, opt => opt.MapFrom(src => src.DimReferencedataActorRole));
 

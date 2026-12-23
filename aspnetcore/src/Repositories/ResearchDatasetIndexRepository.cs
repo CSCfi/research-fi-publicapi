@@ -83,10 +83,14 @@ public class ResearchDatasetIndexRepository : IndexRepositoryBase<ResearchDatase
         {
             var contributor = new Contributor
             {
+                // Priority: recognized organization, the recognized parent of an identifierless organization,
+                // then the identifierless organization itself.
                 Organization = contributorHelper.FactContribution_FactOrganizationGeneral_DimOrganizationId != -1
                     ? contributorHelper.Organization_From_FactContribution_FactOrganizationGeneral_DimOrganization
                     : contributorHelper.FactContribution_FactOrganizationGeneral_DimIdentifierlessOrganizationId != -1
-                        ? contributorHelper.Organization_From_FactContribution_FactOrganizationGeneral_DimIdentifierlessOrganization
+                        ? (contributorHelper.FactContribution_FactOrganizationGeneral_ParentOrgGeneral_DimOrganizationId != -1
+                            ? contributorHelper.Organization_From_FactContribution_FactOrganizationGeneral_ParentOrgGeneral_DimOrganization
+                            : contributorHelper.Organization_From_FactContribution_FactOrganizationGeneral_DimIdentifierlessOrganization)
                         : null,
                 Person = contributorHelper.Person,
                 Role = contributorHelper.Role

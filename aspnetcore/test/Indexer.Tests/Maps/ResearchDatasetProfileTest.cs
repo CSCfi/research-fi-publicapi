@@ -524,6 +524,8 @@ public class ResearchDatasetProfileTest
                         NameVariants = null,
                         Pids = null
                     },
+                    FactContribution_FactOrganizationGeneral_ParentOrgGeneral_DimOrganizationId = -1,
+                    Organization_From_FactContribution_FactOrganizationGeneral_ParentOrgGeneral_DimOrganization = null,
                     Person = new Person
                     {
                         Name = "personFullName"
