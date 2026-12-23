@@ -287,7 +287,12 @@ to the preceding section when resolved.
     without SQL ordering (publication units/ISBNs, infrastructure fields of
     science). The synthetic fixture had missed this because its legacy and
     bridge rows disagreed; `system-test-v3` makes them agree and checks it.
-  - [ ] Re-export research datasets in devel with the fix and compare again.
+  - [x] Re-exported in devel with the fix on 2026-12-23: all 1000 research
+    datasets are identical, as are funding calls/decisions and services.
+    The same array-order-only differences remain in 2 infrastructures and 142
+    publications; contents are equal and those arrays have no SQL ordering.
+    Their order is not significant for API consumers (decision 2026-12-23),
+    so the devel comparison passes: user-facing data is otherwise unchanged.
 
 1. **Confirm data migration rules.** Resolve the decisions above, identify
    affected reads, and document how existing outputs are preserved. These
@@ -497,7 +502,9 @@ side-by-side comparison passed; deployment and reindexing remain in phase 4.
 - **Acceptance:** for equivalent data, API V1 responses, identifiers, null/empty
   values, hierarchy, search/filter results, ordering, pagination and exports
   match the pre-migration baseline, with no lost, added or duplicated
-  contributors or newly exposed fields. The container system test verifies that
+  contributors or newly exposed fields. Order within nested arrays that the
+  legacy code never sorted (e.g. publication units, ISBNs, fields of science)
+  is not part of the contract; their contents must still match. The container system test verifies that
   affected organization reads use the new representation while both are
   populated; shared V2 dataset behavior and unrelated consumers remain
   unchanged. Focused tests, the container system test, build and relevant
